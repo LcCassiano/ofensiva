@@ -12,6 +12,7 @@ import {
   gerarMissao,
   missaoCumprida,
   sequenciaMissoes,
+  passosDaSessao,
 } from "./logica/edital.js";
 import { tocarConquista } from "./logica/som.js";
 import { lerEstado, gravarEstado } from "./armazenamento.js";
@@ -190,13 +191,22 @@ export default function App() {
     }
   };
 
-  // Marca (data) ou desmarca (data null) uma etapa de um tópico. As conquistas
-  // são avaliadas contra o edital atual; a primeira vez que uma matéria fecha
-  // fica registrada em `conquistas` e rende a proteção bônus.
-  const registrarEtapa = (alvo) => {
+  // Marca (data) ou desmarca (data null) etapas de um tópico — várias quando
+  // uma sessão cobriu, por exemplo, teoria e questões. Os passos são aplicados
+  // em sequência e as conquistas avaliadas passo a passo contra o edital
+  // atual; a primeira vez que uma matéria fecha fica registrada em
+  // `conquistas` e rende a proteção bônus.
+  const registrarEtapas = (alvos) => {
+    if (!alvos.length) return;
+    const { materiaId, data } = alvos[0];
     const antes = estado.edital;
-    const depois = aplicarEtapa(antes, alvo);
-    const eventos = alvo.data ? avaliarConquistas(antes, depois, alvo) : [];
+    let depois = antes;
+    const eventos = [];
+    for (const alvo of alvos) {
+      const proximo = aplicarEtapa(depois, alvo);
+      if (alvo.data) eventos.push(...avaliarConquistas(depois, proximo, alvo));
+      depois = proximo;
+    }
     const fechou = eventos.some((ev) => ev.tipo === "materia");
     const missaoAgora =
       !missaoCumprida(antes, estado.missao, hoje) && missaoCumprida(depois, estado.missao, hoje);
@@ -205,9 +215,9 @@ export default function App() {
       eventos.push({ tipo: "missao", sequencia: sequenciaMissoes(cumpridas, hoje), total: cumpridas.length });
     }
     setEstado((e) => {
-      let edital = aplicarEtapa(e.edital, alvo);
-      if (fechou && !edital.conquistas[alvo.materiaId]) {
-        edital = { ...edital, conquistas: { ...edital.conquistas, [alvo.materiaId]: alvo.data } };
+      let edital = alvos.reduce(aplicarEtapa, e.edital);
+      if (fechou && !edital.conquistas[materiaId]) {
+        edital = { ...edital, conquistas: { ...edital.conquistas, [materiaId]: data } };
       }
       const missao =
         missaoAgora && !e.missao.cumpridas.includes(hoje)
@@ -215,11 +225,11 @@ export default function App() {
           : e.missao;
       return { ...e, edital, missao };
     });
-    emitir(eventos.map((ev) => (ev.tipo === "materia" ? { ...ev, bonus: !antes.conquistas[alvo.materiaId] } : ev)));
+    emitir(eventos.map((ev) => (ev.tipo === "materia" ? { ...ev, bonus: !antes.conquistas[materiaId] } : ev)));
   };
 
   const marcarEtapa = (materiaId, topicoId, etapa, marcar) =>
-    registrarEtapa({ materiaId, topicoId, etapa, data: marcar ? hoje : null });
+    registrarEtapas([{ materiaId, topicoId, etapa, data: marcar ? hoje : null }]);
 
   const importarEdital = (lista) =>
     setEstado((e) => {
@@ -240,24 +250,15 @@ export default function App() {
 
   // Ações que alteram o estado.
   // Uma sessão com tópico do edital soma progresso nele (tempo, páginas,
-  // questões) e só conclui a etapa se o usuário marcou "Concluí" — ou se a
-  // leitura chegou à última página. O mesmo registro alimenta tempo, ofensiva
-  // e edital de uma vez.
+  // questões) em cada etapa que a pessoa disse ter feito, e só conclui as que
+  // ela marcou como "Concluí" — ou a teoria, se a leitura chegou à última
+  // página. O mesmo registro alimenta tempo, ofensiva e edital de uma vez.
   const addSessao = (s) => {
     setEstado((e) => ({
       ...e,
       sessoes: [...e.sessoes, { id: Date.now() + Math.random(), ...s }],
     }));
-    if (s.topico) {
-      registrarEtapa({
-        ...s.topico,
-        concluir: !!s.topico.concluir,
-        data: s.data,
-        minutos: s.minutos || 0,
-        questoes: s.questoes || 0,
-        acertos: s.acertos || 0,
-      });
-    }
+    if (s.topico) registrarEtapas(passosDaSessao(s));
   };
   const removerSessao = (id) =>
     setEstado((e) => ({ ...e, sessoes: e.sessoes.filter((s) => s.id !== id) }));

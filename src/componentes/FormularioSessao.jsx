@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, Plus, X } from "lucide-react";
 import { Campo } from "./ui.jsx";
 import { SeletorTopico, rotuloTopico } from "./SeletorTopico.jsx";
+import { normalizarEscolha } from "../logica/edital.js";
 
 const ENTRADA = "w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200";
 
@@ -28,7 +29,7 @@ export function FormularioSessao({
   const [questoes, setQuestoes] = useState("");
   const [acertos, setAcertos] = useState("");
   const [obs, setObs] = useState(inicial.obs || "");
-  const [topico, setTopico] = useState(inicial.topico || null);
+  const [topico, setTopico] = useState(normalizarEscolha(inicial.topico));
 
   const min = parseInt(minutos, 10) || 0;
   const q = parseInt(questoes, 10) || 0;
@@ -45,7 +46,7 @@ export function FormularioSessao({
       questoes: q,
       acertos: Math.min(a, q),
       obs: obs.trim(),
-      ...(rotulo && { topico: { ...topico, rotulo } }),
+      ...(rotulo && { topico: { ...normalizarEscolha(topico), rotulo } }),
     });
   };
 

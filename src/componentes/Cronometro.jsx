@@ -5,6 +5,7 @@ import { CHAVE_CRONO } from "../logica/constantes.js";
 import { lerEstado, gravarEstado } from "../armazenamento.js";
 import { SeletorTopico } from "./SeletorTopico.jsx";
 import { FormularioSessao } from "./FormularioSessao.jsx";
+import { normalizarEscolha } from "../logica/edital.js";
 
 const LIMITE_AVISO_MS = 4 * 60 * 60 * 1000;
 
@@ -23,7 +24,7 @@ const LIMITE_AVISO_MS = 4 * 60 * 60 * 1000;
 export function Cronometro({ materias, edital, onAdd, hoje, sugestao }) {
   const [rodando, setRodando] = useState(false);
   const [materia, setMateria] = useState(materias[0]);
-  const [topico, setTopico] = useState(null); // { materiaId, topicoId, etapa } do edital
+  const [topico, setTopico] = useState(null); // tópico do edital em estudo (formato de normalizarEscolha)
   const [recuperado, setRecuperado] = useState(false);
   const [finalizando, setFinalizando] = useState(false); // formulário de fechamento aberto
   const [, redesenhar] = useState(0);
@@ -70,7 +71,7 @@ export function Cronometro({ materias, edital, onAdd, hoje, sugestao }) {
         if (salvo && salvo.acumuladoMs > 30000) {
           acumuladoRef.current = salvo.acumuladoMs;
           if (salvo.materia && materias.includes(salvo.materia)) setMateria(salvo.materia);
-          if (salvo.topico) setTopico(salvo.topico);
+          if (salvo.topico) setTopico(normalizarEscolha(salvo.topico));
           setRecuperado(true);
           redesenhar((n) => n + 1);
         }
@@ -121,7 +122,7 @@ export function Cronometro({ materias, edital, onAdd, hoje, sugestao }) {
     if (!sugestao || rodandoRef.current) return;
     if (sugestao.materia && materias.includes(sugestao.materia)) setMateria(sugestao.materia);
     const { materiaId, topicoId, etapa } = sugestao.topico;
-    setTopico({ materiaId, topicoId, etapa });
+    setTopico(normalizarEscolha({ materiaId, topicoId, etapa }));
   }, [sugestao?.n]);
 
   const iniciar = () => {

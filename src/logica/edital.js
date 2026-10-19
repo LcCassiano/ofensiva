@@ -567,6 +567,35 @@ export function aplicarEtapa(
   };
 }
 
+// Escolha de tópico de uma sessão: { materiaId, topicoId, etapas: [ids feitos],
+// concluir: [ids concluídos], paginaAte, paginasTotal }. Aceita o formato
+// antigo, de uma etapa só ({ etapa, concluir: bool }).
+export function normalizarEscolha(v) {
+  if (!v) return null;
+  if (Array.isArray(v.etapas)) return { ...v, concluir: Array.isArray(v.concluir) ? v.concluir : [] };
+  const etapas = v.etapa ? [v.etapa] : [];
+  const concluir = v.concluir === true || (v.concluir === undefined && v.etapa === "revisao") ? etapas : [];
+  const { etapa, ...resto } = v;
+  return { ...resto, etapas, concluir };
+}
+
+// Passos de aplicarEtapa para uma sessão vinculada a tópico, na ordem das
+// etapas. Minutos e questões entram uma vez só (no 1º passo); páginas, só na
+// Teoria.
+export function passosDaSessao(sessao) {
+  const v = normalizarEscolha(sessao.topico);
+  if (!v) return [];
+  return ETAPAS.filter((e) => v.etapas.includes(e.id)).map((e, i) => ({
+    materiaId: v.materiaId,
+    topicoId: v.topicoId,
+    etapa: e.id,
+    concluir: v.concluir.includes(e.id),
+    data: sessao.data,
+    ...(i === 0 && { minutos: sessao.minutos || 0, questoes: sessao.questoes || 0, acertos: sessao.acertos || 0 }),
+    ...(e.id === "teoria" && { paginaAte: v.paginaAte, paginasTotal: v.paginasTotal }),
+  }));
+}
+
 // Compara o edital antes e depois de uma marcação e devolve o que comemorar,
 // do menor para o maior: etapa / revisão / 3 estrelas → tópico dominado →
 // marco da matéria → matéria completa → edital completo.
