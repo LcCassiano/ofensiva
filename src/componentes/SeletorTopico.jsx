@@ -33,7 +33,8 @@ const concluirPadrao = (etapa) => etapa === "revisao";
 // tópicos das matérias do edital vinculadas à matéria escolhida na sessão.
 // valor: { materiaId, topicoId, etapa, concluir, paginaAte, paginasTotal } ou null.
 // Sem "Concluí", a sessão só soma progresso no tópico — estudar não é terminar.
-export function SeletorTopico({ edital, materia, valor, onChange }) {
+// `compacto` mostra só a escolha do tópico (usado no cronômetro).
+export function SeletorTopico({ edital, materia, valor, onChange, compacto = false }) {
   const materias = (edital?.materias || []).filter((m) => m.vinculo === materia);
   if (!materias.length) return null;
 
@@ -82,25 +83,34 @@ export function SeletorTopico({ edital, materia, valor, onChange }) {
   const campo =
     "w-16 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-center font-mono text-xs text-slate-200";
 
+  const select = (
+    <select
+      value={atualValido ? `${valor.materiaId}|${valor.topicoId}` : ""}
+      onChange={(e) => escolherTopico(e.target.value)}
+      className="w-full min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+    >
+      <option value="">Tópico do edital (opcional)</option>
+      {materias.length === 1
+        ? opcoes(materias[0])
+        : materias.map((m) => (
+            <optgroup key={m.id} label={m.nome}>
+              {opcoes(m)}
+            </optgroup>
+          ))}
+    </select>
+  );
+
+  // No cronômetro só se escolhe O QUE vai estudar; o que foi feito (etapa,
+  // páginas, conclusão) se diz ao finalizar, no formulário da sessão.
+  if (compacto) return <div className="mt-3">{select}</div>;
+
   return (
     <div className="mt-3">
-      <div className="flex gap-2">
-        <select
-          value={atualValido ? `${valor.materiaId}|${valor.topicoId}` : ""}
-          onChange={(e) => escolherTopico(e.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
-        >
-          <option value="">Tópico do edital (opcional)</option>
-          {materias.length === 1
-            ? opcoes(materias[0])
-            : materias.map((m) => (
-                <optgroup key={m.id} label={m.nome}>
-                  {opcoes(m)}
-                </optgroup>
-              ))}
-        </select>
-        {topicoAtual && (
-          <div className="flex rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+      {select}
+      {topicoAtual && (
+        <div className="mt-3">
+          <p className="mb-1.5 text-[11px] uppercase tracking-wider text-slate-500">O que você fez nesta sessão?</p>
+          <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-700 bg-slate-950 p-1">
             {ETAPAS.map((e) => {
               const ativa = valor.etapa === e.id;
               const feita = !!topicoAtual.etapas[e.id];
@@ -108,23 +118,24 @@ export function SeletorTopico({ edital, materia, valor, onChange }) {
                 <button
                   key={e.id}
                   type="button"
-                  title={`${e.nome}${feita ? " (já concluída)" : ""}`}
+                  title={feita ? `${e.nome} já concluída neste tópico` : e.nome}
                   onClick={() => trocarEtapa(e.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
                     ativa
                       ? "bg-amber-500 text-slate-950"
                       : feita
-                        ? "text-emerald-400 hover:text-emerald-300"
-                        : "text-slate-400 hover:text-slate-200"
+                        ? "text-emerald-400 hover:bg-slate-800"
+                        : "text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                   }`}
                 >
                   {e.nome}
+                  {feita && !ativa && " ✓"}
                 </button>
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {topicoAtual && (
         <div className="mt-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-xs text-slate-400">

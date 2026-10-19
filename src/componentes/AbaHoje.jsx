@@ -2,7 +2,7 @@ import { BookOpen, Check, ChevronRight, Trash2 } from "lucide-react";
 import { fmtH } from "../logica/datas.js";
 import { Barra, Mini } from "./ui.jsx";
 import { Cronometro } from "./Cronometro.jsx";
-import { FormularioSessao } from "./FormularioSessao.jsx";
+import { RegistroManual } from "./FormularioSessao.jsx";
 import { MissaoDoDia } from "./MissaoDoDia.jsx";
 
 // Aba principal do dia: cronômetro, progresso frente às metas, registro manual
@@ -80,7 +80,7 @@ export function AbaHoje({
         </div>
       </section>
 
-      <FormularioSessao materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} />
+      <RegistroManual materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} />
 
       {sessoesHoje.length > 0 && (
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
