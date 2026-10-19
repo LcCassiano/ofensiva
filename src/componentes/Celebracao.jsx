@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Crown, Flame, Shield, Trophy } from "lucide-react";
+import { Crown, Flame, Shield, Target, Trophy } from "lucide-react";
 import { fmtH } from "../logica/datas.js";
 import { Emblema } from "./Emblema.jsx";
 
@@ -7,9 +7,10 @@ import { Emblema } from "./Emblema.jsx";
 // sobrepõe a tudo, não interativo (pointer-events-none), e some sozinho.
 // O estilo é escolhido nos Ajustes; os três compartilham o mesmo gatilho.
 // O modo "rankUp" é disparado à parte, ao subir de rank, com o emblema novo.
-// "materia" e "edital" vêm do edital gamificado: matéria 100% e edital 100%.
+// "materia" e "edital" vêm do edital gamificado: matéria 100% e edital 100%;
+// "missao" quando os três itens da missão do dia são cumpridos.
 
-const DURACOES = { confete: 2600, brasa: 2200, selo: 2800, rankUp: 3600, materia: 3800, edital: 5200 };
+const DURACOES = { confete: 2600, brasa: 2200, selo: 2800, rankUp: 3600, materia: 3800, edital: 5200, missao: 2800 };
 
 export function Celebracao({ estilo, ofensiva, minutos, rank, conquista, aoTerminar }) {
   const [saindo, setSaindo] = useState(false);
@@ -37,6 +38,7 @@ export function Celebracao({ estilo, ofensiva, minutos, rank, conquista, aoTermi
       {estilo === "rankUp" && rank && <SubiuRank rank={rank} />}
       {estilo === "materia" && conquista && <MateriaConquistada conquista={conquista} />}
       {estilo === "edital" && <EditalCompleto />}
+      {estilo === "missao" && conquista && <MissaoCumprida conquista={conquista} />}
     </div>
   );
 }
@@ -122,6 +124,51 @@ function MateriaConquistada({ conquista }) {
           <p className="mt-2 flex items-center gap-1.5 rounded-full bg-sky-500/15 px-3 py-1 text-sm font-semibold text-sky-300">
             <Shield className="w-4 h-4" /> +1 proteção de ofensiva
           </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ---------- Missão do dia cumprida ---------- */
+function MissaoCumprida({ conquista }) {
+  return (
+    <>
+      <style>{`
+        @keyframes alvoEntra {
+          0%   { transform: scale(0.3); opacity: 0; }
+          50%  { transform: scale(1.15); opacity: 1; }
+          100% { transform: scale(1); }
+        }
+        @keyframes anelAlvo {
+          0%   { transform: scale(0.8); opacity: 0.8; }
+          100% { transform: scale(2.6); opacity: 0; }
+        }
+      `}</style>
+      <div
+        className="flex flex-col items-center gap-2 rounded-3xl border border-emerald-400/40 bg-slate-900/95 px-10 py-8 text-center shadow-2xl"
+        style={{ animation: "alvoEntra 0.6s ease-out" }}
+      >
+        <div className="relative flex h-20 w-20 items-center justify-center">
+          {[0, 0.3].map((d) => (
+            <span
+              key={d}
+              className="absolute inset-0 rounded-full border-2 border-emerald-400"
+              style={{ animation: `anelAlvo 1.4s ${d}s ease-out forwards` }}
+            />
+          ))}
+          <span className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-slate-950">
+            <Target className="w-9 h-9" />
+          </span>
+        </div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300/80">missão do dia</p>
+        <p className="font-mono text-3xl font-bold text-emerald-300">Cumprida!</p>
+        {conquista.sequencia > 1 ? (
+          <p className="rounded-full bg-orange-500/15 px-3 py-1 text-sm font-semibold text-orange-300">
+            {conquista.sequencia} dias seguidos
+          </p>
+        ) : (
+          <p className="text-sm text-slate-400">{conquista.total} {conquista.total === 1 ? "missão" : "missões"} no total</p>
         )}
       </div>
     </>

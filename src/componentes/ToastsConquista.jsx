@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Sparkles, Target } from "lucide-react";
+import { CheckCircle2, Flame, Sparkles, Star, Target } from "lucide-react";
 
 // Recompensa pequena e rápida do edital: um cartão que sobe do rodapé e some
 // sozinho. Não bloqueia nada (pointer-events-none) — a ideia é o "plim" que dá
 // vontade de fechar o próximo, não uma interrupção. Conquistas grandes (matéria
 // e edital completos) vão para a Celebracao em tela cheia.
 
-const DURACAO = { etapa: 2400, topico: 3200, marco: 3400 };
+const DURACAO = { etapa: 2400, topico: 3200, marco: 3400, revisao: 2800, estrelas: 3400 };
 
 function Toast({ ev, onFechar }) {
   const [saindo, setSaindo] = useState(false);
@@ -34,6 +34,45 @@ function Toast({ ev, onFechar }) {
         </span>
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-widest text-amber-300">Tópico dominado!</p>
+          <p className="truncate text-sm font-medium text-slate-100">{ev.titulo}</p>
+          <p className="truncate text-xs text-slate-400">{ev.materia}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (ev.tipo === "estrelas") {
+    return (
+      <div className={`${base} border-yellow-300/50 bg-gradient-to-r from-yellow-400/20 to-slate-900/95`} style={entrada}>
+        <span className="flex shrink-0 gap-0.5">
+          {[0, 1, 2].map((i) => (
+            <Star
+              key={i}
+              className="w-5 h-5 text-yellow-300"
+              fill="currentColor"
+              style={{ animation: `estrelaPula 0.5s ${0.12 * i}s ease-out backwards` }}
+            />
+          ))}
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-yellow-300">3 estrelas!</p>
+          <p className="truncate text-sm font-medium text-slate-100">{ev.titulo}</p>
+          <p className="truncate text-xs text-slate-400">Domínio com prática de verdade</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (ev.tipo === "revisao") {
+    return (
+      <div className={`${base} border-orange-400/40 bg-gradient-to-r from-orange-500/20 to-slate-900/95`} style={entrada}>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-500/20 text-orange-300">
+          <Flame className="w-5 h-5" style={{ animation: "estrelaPula 0.6s ease-out" }} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-orange-300">
+            Tópico reaquecido · {ev.numero}ª revisão
+          </p>
           <p className="truncate text-sm font-medium text-slate-100">{ev.titulo}</p>
           <p className="truncate text-xs text-slate-400">{ev.materia}</p>
         </div>
@@ -95,6 +134,11 @@ export function ToastsConquista({ toasts, onFechar }) {
           100% { transform: scale(2.2); opacity: 0; }
         }
         @keyframes barraEnche { from { width: 0; } }
+        @keyframes estrelaPula {
+          0%   { transform: scale(0) rotate(-30deg); }
+          60%  { transform: scale(1.4) rotate(10deg); }
+          100% { transform: scale(1) rotate(0); }
+        }
       `}</style>
       {toasts.slice(-3).map((ev) => (
         <Toast key={ev.id} ev={ev} onFechar={onFechar} />

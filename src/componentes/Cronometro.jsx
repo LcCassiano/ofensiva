@@ -19,7 +19,7 @@ const LIMITE_AVISO_MS = 4 * 60 * 60 * 1000;
 // persistidos em disco a cada 10s. Assim nenhum callback velho consegue zerar o
 // início por engano — a falha da versão anterior, em que a suspensão disparava
 // um `pausar` com inicioEm defasado e o tempo evaporava.
-export function Cronometro({ materias, edital, onAdd, hoje }) {
+export function Cronometro({ materias, edital, onAdd, hoje, sugestao }) {
   const [rodando, setRodando] = useState(false);
   const [materia, setMateria] = useState(materias[0]);
   const [topico, setTopico] = useState(null); // { materiaId, topicoId, etapa } do edital
@@ -112,6 +112,15 @@ export function Cronometro({ materias, edital, onAdd, hoje }) {
       window.removeEventListener("beforeunload", persistir);
     };
   }, [persistir]);
+
+  // A missão do dia pode pedir para o cronômetro já ficar na matéria e no
+  // tópico certos. Com o cronômetro rodando, não mexe no que está em curso.
+  useEffect(() => {
+    if (!sugestao || rodandoRef.current) return;
+    if (sugestao.materia && materias.includes(sugestao.materia)) setMateria(sugestao.materia);
+    const { materiaId, topicoId, etapa } = sugestao.topico;
+    setTopico({ materiaId, topicoId, etapa });
+  }, [sugestao?.n]);
 
   const iniciar = () => {
     setRecuperado(false);

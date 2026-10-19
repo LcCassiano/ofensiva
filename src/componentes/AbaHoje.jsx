@@ -3,6 +3,7 @@ import { fmtH } from "../logica/datas.js";
 import { Barra, Mini } from "./ui.jsx";
 import { Cronometro } from "./Cronometro.jsx";
 import { FormularioSessao } from "./FormularioSessao.jsx";
+import { MissaoDoDia } from "./MissaoDoDia.jsx";
 
 // Aba principal do dia: cronômetro, progresso frente às metas, registro manual
 // e a lista das sessões de hoje.
@@ -18,6 +19,9 @@ export function AbaHoje({
   edital,
   resumoEdital,
   onVerEdital,
+  missao,
+  sugestaoCrono,
+  onEstudar,
 }) {
   const sessoesHoje = sessoes.filter((s) => s.data === hoje).slice().reverse();
   const pctTempo = Math.min(100, (hojeDados.minutos / config.metaMinutos) * 100);
@@ -29,7 +33,9 @@ export function AbaHoje({
 
   return (
     <>
-      <Cronometro materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} />
+      <Cronometro materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} sugestao={sugestaoCrono} />
+
+      <MissaoDoDia missao={missao} edital={edital} hoje={hoje} onEstudar={onEstudar} />
 
       <ResumoEdital resumo={resumoEdital} onVer={onVerEdital} />
 
@@ -147,6 +153,11 @@ function ResumoEdital({ resumo, onVer }) {
           style={{ width: `${resumo.pct}%` }}
         />
       </div>
+      {resumo.vencidas > 0 && (
+        <p className="mt-2 text-xs text-sky-300">
+          {resumo.vencidas} {resumo.vencidas === 1 ? "tópico esfriando" : "tópicos esfriando"} — hora de revisar
+        </p>
+      )}
       {resumo.proximo && (
         <p className="mt-2 text-xs text-slate-400">
           Faltam <strong className="text-violet-300">{resumo.proximo.faltam}</strong>{" "}

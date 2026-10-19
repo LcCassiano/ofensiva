@@ -4,7 +4,15 @@ import { toKey, hojeKey, diffDays, fmtH } from "./logica/datas.js";
 import { ESTADO_INICIAL, CHAVE } from "./logica/constantes.js";
 import { useOfensiva } from "./logica/useOfensiva.js";
 import { calcularRank } from "./logica/ranks.js";
-import { resumirEdital, aplicarEtapa, avaliarConquistas, montarMateria } from "./logica/edital.js";
+import {
+  resumirEdital,
+  aplicarEtapa,
+  avaliarConquistas,
+  montarMateria,
+  gerarMissao,
+  missaoCumprida,
+  sequenciaMissoes,
+} from "./logica/edital.js";
 import { tocarConquista } from "./logica/som.js";
 import { lerEstado, gravarEstado } from "./armazenamento.js";
 import { Cabecalho, AlertaPerdido } from "./componentes/Cabecalho.jsx";
@@ -46,6 +54,7 @@ export default function App() {
             protecoes: { ...ESTADO_INICIAL.protecoes, ...(carregado.protecoes || {}) },
             // v1 não tinha edital: entra vazio, sem mexer no resto.
             edital: { ...ESTADO_INICIAL.edital, ...(carregado.edital || {}) },
+            missao: { ...ESTADO_INICIAL.missao, ...(carregado.missao || {}) },
             versao: ESTADO_INICIAL.versao,
           });
         }
@@ -79,7 +88,23 @@ export default function App() {
   const hojeDados = of.porDia[hoje] || { minutos: 0, questoes: 0, acertos: 0 };
   const diasProva = diffDays(hoje, config.dataProva);
   const rank = calcularRank(of.minutosTotais);
-  const resumoEdital = useMemo(() => resumirEdital(estado.edital), [estado.edital]);
+  const resumoEdital = useMemo(() => resumirEdital(estado.edital, hoje), [estado.edital, hoje]);
+
+  // Missão do dia: gerada na primeira abertura do dia (ou assim que houver
+  // edital) e congelada até a meia-noite, para não trocar no meio do caminho.
+  const temTopicos = resumoEdital.total > 0;
+  useEffect(() => {
+    if (carregando || !temTopicos) return;
+    const m = estado.missao;
+    if (m.data === hoje && m.itens.length) return;
+    const nova = gerarMissao(estado.edital, hoje);
+    // Já gerada hoje e ainda sem nada elegível: não regrava (evita laço).
+    if (m.data === hoje && !nova.itens.length) return;
+    setEstado((e) => ({ ...e, missao: { ...e.missao, ...nova } }));
+  }, [carregando, temTopicos, hoje, estado.missao, estado.edital]);
+
+  // Pedido vindo da missão para o cronômetro já abrir na matéria/tópico certos.
+  const [sugestaoCrono, setSugestaoCrono] = useState(null);
 
   // Celebração: dispara UMA vez, no instante em que o dia de hoje vira válido
   // (diaCumprido passa de false para true). Guarda a última data já celebrada
@@ -140,19 +165,28 @@ export default function App() {
     return () => clearInterval(id);
   }, [carregando, config.lembrete, config.horaLembrete, config.metaMinutos, of.porDia, of.diaCumprido, of.ofensiva]);
 
-  // Conquistas do edital. As pequenas (etapa, tópico, marco) viram toasts que
-  // não interrompem; as grandes (matéria e edital completos) ganham tela cheia.
+  // Conquistas do edital. As pequenas (etapa, revisão, estrelas, tópico,
+  // marco) viram toasts que não interrompem; as grandes (missão do dia,
+  // matéria e edital completos) ganham tela cheia.
   const [toasts, setToasts] = useState([]);
   const [conquistaGrande, setConquistaGrande] = useState(null);
   const fecharToast = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const emitir = (eventos) => {
     if (!eventos.length) return;
-    const grande = eventos.find((ev) => ev.tipo === "edital") || eventos.find((ev) => ev.tipo === "materia");
+    const grande = ["edital", "materia", "missao"].map((g) => eventos.find((ev) => ev.tipo === g)).find(Boolean);
+    const pequenos = eventos.filter((ev) => !["edital", "materia", "missao"].includes(ev.tipo));
     if (grande) setConquistaGrande(grande);
-    else setToasts((t) => [...t, ...eventos.map((ev) => ({ ...ev, id: Date.now() + Math.random() }))]);
+    if (pequenos.length) setToasts((t) => [...t, ...pequenos.map((ev) => ({ ...ev, id: Date.now() + Math.random() }))]);
     if (config.somConquista) {
       const tipos = eventos.map((ev) => ev.tipo);
-      tocarConquista(grande ? 4 : tipos.includes("marco") ? 3 : tipos.includes("topico") ? 2 : 1);
+      const nivel = grande
+        ? 4
+        : tipos.includes("marco")
+          ? 3
+          : tipos.some((t) => ["topico", "estrelas", "revisao"].includes(t))
+            ? 2
+            : 1;
+      tocarConquista(nivel);
     }
   };
 
@@ -161,14 +195,25 @@ export default function App() {
   // fica registrada em `conquistas` e rende a proteção bônus.
   const registrarEtapa = (alvo) => {
     const antes = estado.edital;
-    const eventos = alvo.data ? avaliarConquistas(antes, aplicarEtapa(antes, alvo), alvo) : [];
+    const depois = aplicarEtapa(antes, alvo);
+    const eventos = alvo.data ? avaliarConquistas(antes, depois, alvo) : [];
     const fechou = eventos.some((ev) => ev.tipo === "materia");
+    const missaoAgora =
+      !missaoCumprida(antes, estado.missao, hoje) && missaoCumprida(depois, estado.missao, hoje);
+    if (missaoAgora) {
+      const cumpridas = [...new Set([...estado.missao.cumpridas, hoje])];
+      eventos.push({ tipo: "missao", sequencia: sequenciaMissoes(cumpridas, hoje), total: cumpridas.length });
+    }
     setEstado((e) => {
       let edital = aplicarEtapa(e.edital, alvo);
       if (fechou && !edital.conquistas[alvo.materiaId]) {
         edital = { ...edital, conquistas: { ...edital.conquistas, [alvo.materiaId]: alvo.data } };
       }
-      return { ...e, edital };
+      const missao =
+        missaoAgora && !e.missao.cumpridas.includes(hoje)
+          ? { ...e.missao, cumpridas: [...e.missao.cumpridas, hoje] }
+          : e.missao;
+      return { ...e, edital, missao };
     });
     emitir(eventos.map((ev) => (ev.tipo === "materia" ? { ...ev, bonus: !antes.conquistas[alvo.materiaId] } : ev)));
   };
@@ -322,6 +367,12 @@ export default function App() {
               edital={estado.edital}
               resumoEdital={resumoEdital}
               onVerEdital={() => setAba("edital")}
+              missao={estado.missao}
+              sugestaoCrono={sugestaoCrono}
+              onEstudar={(item, materia) => {
+                setSugestaoCrono({ materia, topico: item, n: Date.now() });
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
             />
           )}
           {aba === "edital" && (
@@ -330,6 +381,8 @@ export default function App() {
               resumo={resumoEdital}
               materiasApp={config.materias}
               diasProva={diasProva}
+              hoje={hoje}
+              dataProva={config.dataProva}
               onImportar={importarEdital}
               onMarcar={marcarEtapa}
               onRemoverMateria={removerMateriaEdital}

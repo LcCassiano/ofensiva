@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, ChevronDown, Crown, FileText, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, ChevronDown, Crown, FileText, Flame, Plus, Snowflake, Sparkles, Star, Trash2, X } from "lucide-react";
 import {
   ETAPAS,
   MARCOS,
@@ -8,13 +8,29 @@ import {
   resumirTopicos,
   filhosDe,
   dominado,
+  estrelas,
+  temperatura,
+  projetar,
+  ESTRELA3,
 } from "../logica/edital.js";
+import { ddmm } from "../logica/datas.js";
 import { Campo, Painel } from "./ui.jsx";
 
 // Aba do edital: o conteúdo da prova como um mapa de conquistas. Cada tópico
 // tem três etapas (Teoria, Questões, Revisão) clicáveis; a matéria enche até o
 // 100% e o edital inteiro até a coroa.
-export function AbaEdital({ edital, resumo, materiasApp, diasProva, onImportar, onMarcar, onRemoverMateria, onVincular }) {
+export function AbaEdital({
+  edital,
+  resumo,
+  materiasApp,
+  diasProva,
+  hoje,
+  dataProva,
+  onImportar,
+  onMarcar,
+  onRemoverMateria,
+  onVincular,
+}) {
   const vazio = edital.materias.length === 0;
   const [importando, setImportando] = useState(false);
 
@@ -30,7 +46,7 @@ export function AbaEdital({ edital, resumo, materiasApp, diasProva, onImportar, 
           </p>
         </section>
       ) : (
-        <Panorama resumo={resumo} diasProva={diasProva} />
+        <Panorama resumo={resumo} projecao={projetar(edital, hoje, diasProva > 0 ? dataProva : null)} />
       )}
 
       {vazio || importando ? (
@@ -58,6 +74,7 @@ export function AbaEdital({ edital, resumo, materiasApp, diasProva, onImportar, 
           materia={m}
           conquistada={!!edital.conquistas[m.id]}
           materiasApp={materiasApp}
+          hoje={hoje}
           onMarcar={onMarcar}
           onRemover={() => onRemoverMateria(m.id)}
           onVincular={(v) => onVincular(m.id, v)}
@@ -68,12 +85,11 @@ export function AbaEdital({ edital, resumo, materiasApp, diasProva, onImportar, 
 }
 
 /* ---------- Panorama: anel de progresso + próximo marco ---------- */
-function Panorama({ resumo, diasProva }) {
+function Panorama({ resumo, projecao }) {
   const pct = resumo.pct;
   const raio = 52;
   const circ = 2 * Math.PI * raio;
   const restantes = resumo.etapasTotal - resumo.feitas;
-  const ritmo = diasProva > 0 ? restantes / diasProva : null;
 
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
@@ -104,9 +120,16 @@ function Panorama({ resumo, diasProva }) {
         <div className="w-full flex-1 space-y-3">
           <div className="grid grid-cols-3 gap-3">
             <Numero valor={`${resumo.dominados}/${resumo.total}`} rotulo="tópicos dominados" />
-            <Numero valor={resumo.feitas} rotulo="etapas feitas" />
+            <Numero valor={`${resumo.estrelas}/${resumo.estrelasTotal}`} rotulo="estrelas" />
             <Numero valor={restantes} rotulo="etapas restantes" />
           </div>
+          {resumo.vencidas > 0 && (
+            <p className="flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-100">
+              <Snowflake className="w-4 h-4 shrink-0 text-sky-300" />
+              {resumo.vencidas} {resumo.vencidas === 1 ? "tópico esfriando" : "tópicos esfriando"} — revise para
+              reacender
+            </p>
+          )}
           {resumo.proximo && (
             <p className="rounded-xl border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-sm text-violet-100">
               Faltam <strong>{resumo.proximo.faltam}</strong>{" "}
@@ -114,19 +137,40 @@ function Panorama({ resumo, diasProva }) {
               <strong>{resumo.proximo.marco}%</strong> de {resumo.proximo.materia}
             </p>
           )}
-          {ritmo !== null && restantes > 0 && (
-            <p className="text-xs text-slate-500">
-              {diasProva} dias até a prova · ritmo para fechar a tempo:{" "}
-              <span className="font-mono text-slate-300">{ritmo < 10 ? ritmo.toFixed(1) : Math.ceil(ritmo)}</span>{" "}
-              etapas/dia
-            </p>
-          )}
+          {projecao && <Projecao p={projecao} />}
           {resumo.completo && (
             <p className="text-sm font-medium text-yellow-300">Edital completo. Agora é revisar e manter tudo vivo.</p>
           )}
         </div>
       </div>
     </section>
+  );
+}
+
+// "No seu ritmo, você fecha o edital em…" — verde se sobra tempo antes da
+// prova, âmbar se não. Sem ritmo recente, um convite a começar.
+function Projecao({ p }) {
+  if (!p.ritmo) {
+    return (
+      <p className="text-xs text-slate-500">
+        Conclua etapas esta semana para ver quando você fecha o edital no seu ritmo.
+      </p>
+    );
+  }
+  const ritmo = p.ritmo < 10 ? p.ritmo.toFixed(1).replace(".", ",") : Math.round(p.ritmo);
+  const data = p.termino.split("-").reverse().join("/");
+  const cor = p.folga === null ? "text-slate-300" : p.folga >= 0 ? "text-emerald-300" : "text-amber-300";
+  return (
+    <p className="text-xs text-slate-400">
+      No seu ritmo ({ritmo} etapas/dia nos últimos 14 dias), você fecha o edital em{" "}
+      <strong className={cor}>{data}</strong>
+      {p.folga !== null &&
+        (p.folga >= 0 ? (
+          <span className="text-emerald-300"> — {p.folga} dias antes da prova.</span>
+        ) : (
+          <span className="text-amber-300"> — {-p.folga} dias depois da prova. Acelere um pouco.</span>
+        ))}
+    </p>
   );
 }
 
@@ -286,16 +330,21 @@ function Importador({ materiasApp, podeFechar, onFechar, onImportar }) {
 }
 
 /* ---------- Cartão de uma matéria ---------- */
-function CartaoMateria({ materia, conquistada, materiasApp, onMarcar, onRemover, onVincular }) {
+function CartaoMateria({ materia, conquistada, materiasApp, hoje, onMarcar, onRemover, onVincular }) {
   const [aberto, setAberto] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [ultimo, setUltimo] = useState(null); // etapa recém-marcada, para animar só ela
-  const r = resumirTopicos(materia.topicos);
+  const r = resumirTopicos(materia.topicos, hoje);
 
   const alternar = (t, etapa) => {
     const marcar = !t.etapas[etapa];
     if (marcar) setUltimo(`${t.id}|${etapa}`);
     onMarcar(materia.id, t.id, etapa, marcar);
+  };
+  // Revisar um tópico já revisado registra mais uma revisão (reaquece).
+  const revisar = (t) => {
+    setUltimo(`${t.id}|revisao`);
+    onMarcar(materia.id, t.id, "revisao", true);
   };
 
   return (
@@ -326,7 +375,9 @@ function CartaoMateria({ materia, conquistada, materiasApp, onMarcar, onRemover,
           ))}
         </div>
         <p className="mt-2 text-xs text-slate-500">
-          {r.dominados}/{r.total} tópicos dominados · {r.feitas}/{r.etapasTotal} etapas
+          {r.dominados}/{r.total} tópicos dominados · {r.feitas}/{r.etapasTotal} etapas ·{" "}
+          <span className="text-yellow-300/80">★ {r.estrelas}/{r.estrelasTotal}</span>
+          {r.vencidas > 0 && <span className="text-sky-300"> · {r.vencidas} esfriando</span>}
           {materia.vinculo && <span className="text-slate-600"> · conta como {materia.vinculo}</span>}
         </p>
       </button>
@@ -339,11 +390,16 @@ function CartaoMateria({ materia, conquistada, materiasApp, onMarcar, onRemover,
               50%  { transform: scale(1.3); box-shadow: 0 0 0 6px rgba(52,211,153,0.25); }
               100% { transform: scale(1); }
             }
+            @keyframes reacende {
+              0%   { transform: scale(0.6) rotate(-10deg); opacity: 0.4; }
+              60%  { transform: scale(1.35) rotate(6deg); opacity: 1; }
+              100% { transform: scale(1) rotate(0); }
+            }
           `}</style>
           <ul>
             {materia.topicos.map((t, i) =>
               t.folha ? (
-                <LinhaTopico key={t.id} t={t} ultimo={ultimo} onAlternar={alternar} />
+                <LinhaTopico key={t.id} t={t} hoje={hoje} ultimo={ultimo} onAlternar={alternar} onRevisar={revisar} />
               ) : (
                 <LinhaGrupo key={t.id} t={t} filhos={filhosDe(materia.topicos, i)} />
               )
@@ -392,25 +448,80 @@ function CartaoMateria({ materia, conquistada, materiasApp, onMarcar, onRemover,
   );
 }
 
-function LinhaTopico({ t, ultimo, onAlternar }) {
+function LinhaTopico({ t, hoje, ultimo, onAlternar, onRevisar }) {
   const dom = dominado(t);
+  const nEstrelas = estrelas(t);
+  const temp = temperatura(t, hoje);
+  const fria = temp && temp.estado !== "quente";
+  const reacendeu = ultimo === `${t.id}|revisao` && temp?.estado === "quente";
+  const dicaEstrela =
+    nEstrelas === 3
+      ? "3 estrelas: dominado com prática e bom aproveitamento"
+      : nEstrelas === 2 && dom
+        ? `3ª estrela: ${ESTRELA3.questoes}+ questões com ${ESTRELA3.acerto * 100}%+ de acerto`
+        : "★ teoria · ★★ questões · ★★★ dominado com 80%+ em 10+ questões";
+
   return (
     <li
-      className={`flex items-center gap-3 rounded-lg py-1.5 pr-1 ${dom ? "bg-amber-500/10" : ""}`}
+      className={`flex items-center gap-3 rounded-lg py-1.5 pr-1 transition ${
+        fria ? "bg-sky-500/5" : dom ? "bg-amber-500/10" : ""
+      }`}
       style={{ paddingLeft: 8 + t.nivel * 16 }}
     >
       <div className="min-w-0 flex-1">
-        <p className={`text-sm leading-snug ${dom ? "text-amber-100" : "text-slate-300"}`}>
+        <p
+          className={`text-sm leading-snug ${
+            fria ? (temp.estado === "frio" ? "text-slate-400" : "text-sky-100") : dom ? "text-amber-100" : "text-slate-300"
+          }`}
+        >
           {t.codigo && <span className="mr-1.5 font-mono text-xs text-slate-500">{t.codigo}</span>}
           {t.titulo}
-          {dom && <Sparkles className="ml-1.5 inline w-3.5 h-3.5 text-amber-300" />}
+          {dom && !fria && (
+            <Sparkles
+              className="ml-1.5 inline w-3.5 h-3.5 text-amber-300"
+              style={reacendeu ? { animation: "reacende 0.6s ease-out" } : undefined}
+            />
+          )}
+          {fria && <Snowflake className="ml-1.5 inline w-3.5 h-3.5 text-sky-300" />}
         </p>
-        {t.questoes > 0 && (
-          <p className="font-mono text-[10px] text-slate-500">
-            {t.acertos}/{t.questoes} questões · {Math.round((t.acertos / t.questoes) * 100)}%
-          </p>
-        )}
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="flex" title={dicaEstrela}>
+            {[1, 2, 3].map((i) => (
+              <Star
+                key={i}
+                className={`w-3 h-3 ${i <= nEstrelas ? "text-yellow-300" : "text-slate-700"}`}
+                fill={i <= nEstrelas ? "currentColor" : "none"}
+              />
+            ))}
+          </span>
+          {t.questoes > 0 && (
+            <span className="font-mono text-[10px] text-slate-500">
+              {t.acertos}/{t.questoes} · {Math.round((t.acertos / t.questoes) * 100)}%
+            </span>
+          )}
+          {temp?.estado === "quente" && (
+            <span className="text-[10px] text-slate-600">
+              revisar em {ddmm(temp.vence)}
+            </span>
+          )}
+          {fria && (
+            <span className={`text-[10px] ${temp.estado === "frio" ? "text-slate-400" : "text-sky-300"}`}>
+              {temp.atraso === 0
+                ? "revisão vence hoje"
+                : `${temp.estado === "frio" ? "frio" : "esfriando"} há ${temp.atraso} ${temp.atraso > 1 ? "dias" : "dia"}`}
+            </span>
+          )}
+        </div>
       </div>
+      {fria && (
+        <button
+          onClick={() => onRevisar(t)}
+          title="Registrar uma revisão hoje"
+          className="flex shrink-0 items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25"
+        >
+          <Flame className="w-3.5 h-3.5" /> Revisar
+        </button>
+      )}
       <div className="flex shrink-0 gap-1">
         {ETAPAS.map((e) => {
           const feita = !!t.etapas[e.id];
@@ -422,9 +533,11 @@ function LinhaTopico({ t, ultimo, onAlternar }) {
               title={`${e.nome}${feita ? ` — concluída em ${t.etapas[e.id].split("-").reverse().join("/")}` : ""}`}
               className={`h-7 w-7 rounded-full border text-[11px] font-bold transition ${
                 feita
-                  ? dom
-                    ? "border-amber-300 bg-amber-400 text-slate-950"
-                    : "border-emerald-400 bg-emerald-500 text-slate-950"
+                  ? fria
+                    ? "border-sky-300/60 bg-sky-400/70 text-slate-950"
+                    : dom
+                      ? "border-amber-300 bg-amber-400 text-slate-950"
+                      : "border-emerald-400 bg-emerald-500 text-slate-950"
                   : "border-slate-700 text-slate-500 hover:border-slate-500 hover:text-slate-300"
               }`}
               style={animar ? { animation: "chipPop 0.45s ease-out" } : undefined}

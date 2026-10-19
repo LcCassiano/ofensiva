@@ -35,6 +35,9 @@ export const ESTADO_INICIAL = {
   // Edital gamificado (v2). conquistas: { [materiaId]: data } das matérias já
   // completadas uma vez — cada uma rende uma proteção bônus, só na primeira vez.
   edital: { materias: [], conquistas: {} },
+  // Missão do dia: gerada uma vez por dia (data + itens) e o histórico dos
+  // dias em que foi cumprida.
+  missao: { data: null, itens: [], cumpridas: [] },
 };
 
 // Chaves usadas na camada de armazenamento.

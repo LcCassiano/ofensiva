@@ -8,6 +8,8 @@
 // Cada folha tem três etapas — Teoria, Questões, Revisão — e cada etapa marcada
 // é uma pequena vitória. As três juntas = tópico dominado.
 
+import { addDays, diffDays } from "./datas.js";
+
 export const ETAPAS = [
   { id: "teoria", nome: "Teoria", curto: "T" },
   { id: "questoes", nome: "Questões", curto: "Q" },
@@ -264,6 +266,8 @@ export function montarMateria({ nome, vinculo, topicos }) {
         etapas: { teoria: null, questoes: null, revisao: null },
         questoes: 0,
         acertos: 0,
+        revisoes: [], // revisões além da 1ª (etapa R), em ordem
+        ultimaPratica: null, // último dia com questões registradas
       };
     }),
   };
@@ -276,17 +280,58 @@ export function montarMateria({ nome, vinculo, topicos }) {
 export const etapasFeitas = (t) => ETAPAS.filter((e) => t.etapas[e.id]).length;
 export const dominado = (t) => etapasFeitas(t) === ETAPAS.length;
 
+// Estrelas medem QUALIDADE, não só clique: a 3ª exige o tópico dominado e
+// prática registrada com bom aproveitamento. É ela que faz voltar ao tópico.
+//   ★ teoria · ★★ teoria + questões · ★★★ dominado + 10 questões com 80%+
+export const ESTRELA3 = { questoes: 10, acerto: 0.8 };
+export const aproveitamento = (t) => (t.questoes ? t.acertos / t.questoes : null);
+export function estrelas(t) {
+  if (!t.etapas.teoria) return 0;
+  if (!t.etapas.questoes) return 1;
+  if (dominado(t) && t.questoes >= ESTRELA3.questoes && aproveitamento(t) >= ESTRELA3.acerto) return 3;
+  return 2;
+}
+
+// Revisão espaçada: depois da 1ª revisão (a etapa R), o tópico pede uma nova
+// em 7, 30 e 90 dias — e daí a cada 90. Sem revisar no prazo ele "esfria":
+// nada se perde, mas o brilho some até ser reaquecido.
+export const INTERVALOS = [7, 30, 90];
+export const datasRevisao = (t) => (t.etapas.revisao ? [t.etapas.revisao, ...(t.revisoes || [])] : []);
+
+export function proximaRevisao(t) {
+  const revs = datasRevisao(t);
+  if (!revs.length) return null;
+  return addDays(revs[revs.length - 1], INTERVALOS[Math.min(revs.length - 1, INTERVALOS.length - 1)]);
+}
+
+// quente (em dia) · esfriando (até 14 dias de atraso) · frio (mais que isso).
+export function temperatura(t, hoje) {
+  const vence = proximaRevisao(t);
+  if (!vence) return null;
+  const atraso = diffDays(vence, hoje);
+  if (atraso < 0) return { estado: "quente", vence, emDias: -atraso };
+  return { estado: atraso <= 14 ? "esfriando" : "frio", vence, atraso };
+}
+export const vencida = (t, hoje) => {
+  const temp = temperatura(t, hoje);
+  return !!temp && temp.estado !== "quente";
+};
+
 // Agregado de uma lista de tópicos (matéria inteira ou subgrupo).
-export function resumirTopicos(topicos) {
+export function resumirTopicos(topicos, hoje) {
   let total = 0;
   let dominados = 0;
   let feitas = 0;
+  let somaEstrelas = 0;
+  let vencidas = 0;
   for (const t of topicos) {
     if (!t.folha) continue;
     total++;
     const n = etapasFeitas(t);
     feitas += n;
     if (n === ETAPAS.length) dominados++;
+    somaEstrelas += estrelas(t);
+    if (hoje && vencida(t, hoje)) vencidas++;
   }
   const etapasTotal = total * ETAPAS.length;
   return {
@@ -294,6 +339,9 @@ export function resumirTopicos(topicos) {
     dominados,
     feitas,
     etapasTotal,
+    estrelas: somaEstrelas,
+    estrelasTotal: total * 3,
+    vencidas,
     pct: etapasTotal ? (feitas / etapasTotal) * 100 : 0,
     completa: total > 0 && dominados === total,
   };
@@ -320,8 +368,8 @@ export function marcoAtingido(r) {
   return m;
 }
 
-export function resumirEdital(edital) {
-  const materias = edital.materias.map((m) => ({ id: m.id, nome: m.nome, ...resumirTopicos(m.topicos) }));
+export function resumirEdital(edital, hoje) {
+  const materias = edital.materias.map((m) => ({ id: m.id, nome: m.nome, ...resumirTopicos(m.topicos, hoje) }));
   const soma = (k) => materias.reduce((a, m) => a + m[k], 0);
   const etapasTotal = soma("etapasTotal");
   const feitas = soma("feitas");
@@ -342,10 +390,124 @@ export function resumirEdital(edital) {
     dominados: soma("dominados"),
     feitas,
     etapasTotal,
+    estrelas: soma("estrelas"),
+    estrelasTotal: soma("estrelasTotal"),
+    vencidas: soma("vencidas"),
     pct: etapasTotal ? (feitas / etapasTotal) * 100 : 0,
     completo: etapasTotal > 0 && feitas === etapasTotal,
     proximo,
   };
+}
+
+// Projeção pelo ritmo real: etapas concluídas nos últimos `janela` dias.
+// Devolve null enquanto não há ritmo para projetar.
+export function projetar(edital, hoje, dataProva, janela = 14) {
+  const inicio = addDays(hoje, -(janela - 1));
+  let recentes = 0;
+  let restantes = 0;
+  for (const m of edital.materias)
+    for (const t of m.topicos) {
+      if (!t.folha) continue;
+      for (const e of ETAPAS) {
+        const d = t.etapas[e.id];
+        if (!d) restantes++;
+        else if (d >= inicio && d <= hoje) recentes++;
+      }
+    }
+  if (!restantes) return null;
+  const ritmo = recentes / janela;
+  if (!ritmo) return { ritmo: 0, restantes };
+  const dias = Math.ceil(restantes / ritmo);
+  const termino = addDays(hoje, dias);
+  return {
+    ritmo,
+    restantes,
+    termino,
+    folga: dataProva ? diffDays(termino, dataProva) : null, // >0: sobra antes da prova
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * Missão do dia
+ * ------------------------------------------------------------------------- */
+
+// Três tarefas que tiram o "o que eu estudo hoje?": uma revisão (a mais
+// atrasada, ou a 1ª revisão pendente mais antiga), um tópico novo (na matéria
+// menos avançada) e um reforço (pior aproveitamento, ou questões pendentes).
+// É gerada uma vez por dia e guardada, para não mudar enquanto se cumpre.
+export function gerarMissao(edital, hoje) {
+  const folhas = [];
+  for (const m of edital.materias) {
+    const r = resumirTopicos(m.topicos);
+    m.topicos.forEach((t, ordem) => t.folha && folhas.push({ m, t, ordem, pctMateria: r.pct }));
+  }
+  const usados = new Set();
+  const itens = [];
+  const pegar = (tipo, etapa, lista) => {
+    const achado = lista.find(({ t }) => !usados.has(t.id));
+    if (!achado) return false;
+    usados.add(achado.t.id);
+    itens.push({ tipo, etapa, materiaId: achado.m.id, topicoId: achado.t.id });
+    return true;
+  };
+
+  // 1) Revisão.
+  const vencidas = folhas
+    .filter(({ t }) => vencida(t, hoje))
+    .sort((a, b) => temperatura(b.t, hoje).atraso - temperatura(a.t, hoje).atraso);
+  const primeiraRevisao = folhas
+    .filter(({ t }) => t.etapas.teoria && !t.etapas.revisao && t.etapas.teoria < hoje)
+    .sort((a, b) => (a.t.etapas.teoria < b.t.etapas.teoria ? -1 : 1));
+  pegar("revisao", "revisao", [...vencidas, ...primeiraRevisao]);
+
+  // 2) Tópico novo, na matéria menos avançada, seguindo a ordem do edital.
+  const novos = folhas
+    .filter(({ t }) => !t.etapas.teoria)
+    .sort((a, b) => a.pctMateria - b.pctMateria || a.ordem - b.ordem);
+  pegar("novo", "teoria", novos);
+
+  // 3) Reforço: pior aproveitamento abaixo de 70%; senão questões pendentes.
+  const fracos = folhas
+    .filter(({ t }) => t.questoes >= 5 && aproveitamento(t) < 0.7)
+    .sort((a, b) => aproveitamento(a.t) - aproveitamento(b.t));
+  const semQuestoes = folhas.filter(({ t }) => t.etapas.teoria && !t.etapas.questoes);
+  const materiaNovo = itens.find((i) => i.tipo === "novo")?.materiaId;
+  const outrosNovos = [...novos.filter(({ m }) => m.id !== materiaNovo), ...novos];
+  pegar("reforco", "questoes", [...fracos, ...semQuestoes]);
+  // Sem revisão ou reforço disponíveis, completa com tópicos novos.
+  while (itens.length < 3 && pegar("novo", "teoria", outrosNovos));
+
+  return { data: hoje, itens };
+}
+
+const acharTopico = (edital, { materiaId, topicoId }) =>
+  edital.materias.find((m) => m.id === materiaId)?.topicos.find((t) => t.id === topicoId) || null;
+
+// Um item conta como feito quando a etapa dele aconteceu HOJE: teoria marcada
+// hoje, questões feitas hoje, ou uma revisão registrada hoje.
+export function itemFeito(edital, item, hoje) {
+  const t = acharTopico(edital, item);
+  if (!t) return false;
+  if (item.etapa === "revisao") return datasRevisao(t).includes(hoje);
+  if (item.etapa === "questoes") return t.etapas.questoes === hoje || t.ultimaPratica === hoje;
+  return t.etapas[item.etapa] === hoje;
+}
+
+export function missaoCumprida(edital, missao, hoje) {
+  if (!missao || missao.data !== hoje || !missao.itens.length) return false;
+  return missao.itens.every((i) => itemFeito(edital, i, hoje));
+}
+
+// Dias seguidos com missão cumprida, terminando hoje ou ontem.
+export function sequenciaMissoes(cumpridas, hoje) {
+  const dias = new Set(cumpridas);
+  let d = dias.has(hoje) ? hoje : addDays(hoje, -1);
+  let n = 0;
+  while (dias.has(d)) {
+    n++;
+    d = addDays(d, -1);
+  }
+  return n;
 }
 
 /* ---------------------------------------------------------------------------
@@ -353,55 +515,62 @@ export function resumirEdital(edital) {
  * ------------------------------------------------------------------------- */
 
 // Marca (data AAAA-MM-DD) ou desmarca (null) uma etapa. Uma etapa já marcada
-// mantém a data original. Questões/acertos da sessão somam no tópico.
+// mantém a data original — exceto a Revisão: revisar de novo um tópico já
+// revisado registra mais uma revisão (é o que o reaquece). Questões/acertos
+// da sessão somam no tópico.
 export function aplicarEtapa(edital, { materiaId, topicoId, etapa, data, questoes = 0, acertos = 0 }) {
+  const atualizar = (t) => {
+    const novo = { ...t, questoes: (t.questoes || 0) + questoes, acertos: (t.acertos || 0) + acertos };
+    if (questoes > 0 && data) novo.ultimaPratica = data;
+    if (!data) {
+      novo.etapas = { ...t.etapas, [etapa]: null };
+      if (etapa === "revisao") novo.revisoes = [];
+    } else if (!t.etapas[etapa]) {
+      novo.etapas = { ...t.etapas, [etapa]: data };
+    } else if (etapa === "revisao") {
+      const revs = datasRevisao(t);
+      if (data > revs[revs.length - 1]) novo.revisoes = [...(t.revisoes || []), data];
+    }
+    return novo;
+  };
   return {
     ...edital,
     materias: edital.materias.map((m) =>
-      m.id !== materiaId
-        ? m
-        : {
-            ...m,
-            topicos: m.topicos.map((t) =>
-              t.id !== topicoId
-                ? t
-                : {
-                    ...t,
-                    etapas: { ...t.etapas, [etapa]: data ? t.etapas[etapa] || data : null },
-                    questoes: (t.questoes || 0) + questoes,
-                    acertos: (t.acertos || 0) + acertos,
-                  }
-            ),
-          }
+      m.id !== materiaId ? m : { ...m, topicos: m.topicos.map((t) => (t.id !== topicoId ? t : atualizar(t))) }
     ),
   };
 }
 
 // Compara o edital antes e depois de uma marcação e devolve o que comemorar,
-// do menor para o maior: etapa → tópico dominado → marco da matéria → matéria
-// completa → edital completo.
+// do menor para o maior: etapa / revisão / 3 estrelas → tópico dominado →
+// marco da matéria → matéria completa → edital completo.
 export function avaliarConquistas(antes, depois, { materiaId, topicoId, etapa }) {
   const mA = antes.materias.find((m) => m.id === materiaId);
   const mD = depois.materias.find((m) => m.id === materiaId);
   if (!mA || !mD) return [];
   const tA = mA.topicos.find((t) => t.id === topicoId);
   const tD = mD.topicos.find((t) => t.id === topicoId);
-  if (!tA || !tD || etapasFeitas(tD) <= etapasFeitas(tA)) return [];
+  if (!tA || !tD) return [];
 
   const rA = resumirTopicos(mA.topicos);
   const rD = resumirTopicos(mD.topicos);
   const rotulo = `${tD.codigo ? tD.codigo + " " : ""}${tD.titulo}`;
   const eventos = [];
 
-  if (dominado(tD)) eventos.push({ tipo: "topico", titulo: rotulo, materia: mD.nome });
-  else
-    eventos.push({
-      tipo: "etapa",
-      etapa: ETAPAS.find((e) => e.id === etapa)?.nome,
-      titulo: rotulo,
-      materia: mD.nome,
-      pct: rD.pct,
-    });
+  if (etapasFeitas(tD) > etapasFeitas(tA)) {
+    if (dominado(tD)) eventos.push({ tipo: "topico", titulo: rotulo, materia: mD.nome });
+    else
+      eventos.push({
+        tipo: "etapa",
+        etapa: ETAPAS.find((e) => e.id === etapa)?.nome,
+        titulo: rotulo,
+        materia: mD.nome,
+        pct: rD.pct,
+      });
+  } else if (datasRevisao(tD).length > datasRevisao(tA).length) {
+    eventos.push({ tipo: "revisao", titulo: rotulo, materia: mD.nome, numero: datasRevisao(tD).length });
+  }
+  if (estrelas(tD) === 3 && estrelas(tA) < 3) eventos.push({ tipo: "estrelas", titulo: rotulo, materia: mD.nome });
 
   const marco = marcoAtingido(rD);
   if (marco > marcoAtingido(rA) && marco < 100) eventos.push({ tipo: "marco", marco, materia: mD.nome });
