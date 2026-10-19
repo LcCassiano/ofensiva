@@ -239,8 +239,10 @@ export default function App() {
     }));
 
   // Ações que alteram o estado.
-  // Uma sessão com tópico do edital também conclui a etapa escolhida — o mesmo
-  // registro alimenta tempo, ofensiva e edital de uma vez.
+  // Uma sessão com tópico do edital soma progresso nele (tempo, páginas,
+  // questões) e só conclui a etapa se o usuário marcou "Concluí" — ou se a
+  // leitura chegou à última página. O mesmo registro alimenta tempo, ofensiva
+  // e edital de uma vez.
   const addSessao = (s) => {
     setEstado((e) => ({
       ...e,
@@ -249,7 +251,9 @@ export default function App() {
     if (s.topico) {
       registrarEtapa({
         ...s.topico,
+        concluir: !!s.topico.concluir,
         data: s.data,
+        minutos: s.minutos || 0,
         questoes: s.questoes || 0,
         acertos: s.acertos || 0,
       });

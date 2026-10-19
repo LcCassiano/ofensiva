@@ -483,14 +483,15 @@ export function gerarMissao(edital, hoje) {
 const acharTopico = (edital, { materiaId, topicoId }) =>
   edital.materias.find((m) => m.id === materiaId)?.topicos.find((t) => t.id === topicoId) || null;
 
-// Um item conta como feito quando a etapa dele aconteceu HOJE: teoria marcada
-// hoje, questões feitas hoje, ou uma revisão registrada hoje.
+// Um item conta como feito quando o trabalho dele aconteceu HOJE: o tópico
+// novo foi estudado (mesmo sem terminar — a missão mede o esforço do dia, não
+// o fim do PDF), questões feitas hoje, ou uma revisão concluída hoje.
 export function itemFeito(edital, item, hoje) {
   const t = acharTopico(edital, item);
   if (!t) return false;
   if (item.etapa === "revisao") return datasRevisao(t).includes(hoje);
   if (item.etapa === "questoes") return t.etapas.questoes === hoje || t.ultimaPratica === hoje;
-  return t.etapas[item.etapa] === hoje;
+  return t.etapas[item.etapa] === hoje || t.ultimoEstudo === hoje;
 }
 
 export function missaoCumprida(edital, missao, hoje) {
@@ -514,17 +515,42 @@ export function sequenciaMissoes(cumpridas, hoje) {
  * Marcar etapas e detectar conquistas
  * ------------------------------------------------------------------------- */
 
-// Marca (data AAAA-MM-DD) ou desmarca (null) uma etapa. Uma etapa já marcada
-// mantém a data original — exceto a Revisão: revisar de novo um tópico já
-// revisado registra mais uma revisão (é o que o reaquece). Questões/acertos
-// da sessão somam no tópico.
-export function aplicarEtapa(edital, { materiaId, topicoId, etapa, data, questoes = 0, acertos = 0 }) {
+// Progresso da leitura da teoria (0..1), quando o total de páginas é conhecido.
+export const fracaoPaginas = (t) =>
+  t.paginas?.total ? Math.min(1, (t.paginas.lida || 0) / t.paginas.total) : null;
+
+// Registra estudo num tópico e, se for o caso, conclui a etapa.
+//
+// Estudar não é concluir: tópicos grandes (um PDF de 115 páginas) levam várias
+// sessões. Por isso `concluir` decide se a etapa fecha; sem ele, a sessão só
+// soma progresso — minutos, páginas, questões. A Teoria também fecha sozinha
+// ao chegar na última página.
+//
+// data null desmarca a etapa. Uma etapa já marcada mantém a data original —
+// exceto a Revisão: revisar de novo um tópico já revisado registra mais uma
+// revisão (é o que o reaquece).
+export function aplicarEtapa(
+  edital,
+  { materiaId, topicoId, etapa, data, concluir = true, minutos = 0, questoes = 0, acertos = 0, paginaAte, paginasTotal }
+) {
   const atualizar = (t) => {
     const novo = { ...t, questoes: (t.questoes || 0) + questoes, acertos: (t.acertos || 0) + acertos };
     if (questoes > 0 && data) novo.ultimaPratica = data;
+    if (data) {
+      novo.minutos = (t.minutos || 0) + minutos;
+      novo.ultimoEstudo = data;
+    }
+    if (data && (paginaAte || paginasTotal)) {
+      const total = paginasTotal || t.paginas?.total || null;
+      const ate = total ? Math.min(paginaAte || 0, total) : paginaAte || 0;
+      novo.paginas = { lida: Math.max(t.paginas?.lida || 0, ate), total };
+    }
+    const chegouAoFim = etapa === "teoria" && fracaoPaginas(novo) === 1;
     if (!data) {
       novo.etapas = { ...t.etapas, [etapa]: null };
       if (etapa === "revisao") novo.revisoes = [];
+    } else if (!concluir && !chegouAoFim) {
+      // Só progresso: a etapa continua aberta.
     } else if (!t.etapas[etapa]) {
       novo.etapas = { ...t.etapas, [etapa]: data };
     } else if (etapa === "revisao") {
@@ -569,6 +595,17 @@ export function avaliarConquistas(antes, depois, { materiaId, topicoId, etapa })
       });
   } else if (datasRevisao(tD).length > datasRevisao(tA).length) {
     eventos.push({ tipo: "revisao", titulo: rotulo, materia: mD.nome, numero: datasRevisao(tD).length });
+  } else if ((tD.minutos || 0) > (tA.minutos || 0) || (tD.paginas?.lida || 0) > (tA.paginas?.lida || 0)) {
+    // Estudou sem concluir: o avanço também merece um retorno.
+    eventos.push({
+      tipo: "progresso",
+      etapa: ETAPAS.find((e) => e.id === etapa)?.nome,
+      titulo: rotulo,
+      materia: mD.nome,
+      paginas: etapa === "teoria" && tD.paginas?.lida ? tD.paginas : null,
+      minutosSessao: (tD.minutos || 0) - (tA.minutos || 0),
+      minutosTotal: tD.minutos || 0,
+    });
   }
   if (estrelas(tD) === 3 && estrelas(tA) < 3) eventos.push({ tipo: "estrelas", titulo: rotulo, materia: mD.nome });
 

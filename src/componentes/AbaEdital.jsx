@@ -12,8 +12,9 @@ import {
   temperatura,
   projetar,
   ESTRELA3,
+  fracaoPaginas,
 } from "../logica/edital.js";
-import { ddmm } from "../logica/datas.js";
+import { ddmm, fmtH } from "../logica/datas.js";
 import { Campo, Painel } from "./ui.jsx";
 
 // Aba do edital: o conteúdo da prova como um mapa de conquistas. Cada tópico
@@ -494,6 +495,13 @@ function LinhaTopico({ t, hoje, ultimo, onAlternar, onRevisar }) {
               />
             ))}
           </span>
+          {!t.etapas.teoria && t.paginas?.lida > 0 && (
+            <span className="font-mono text-[10px] text-emerald-400/80">
+              p. {t.paginas.lida}
+              {t.paginas.total ? `/${t.paginas.total}` : ""}
+            </span>
+          )}
+          {t.minutos > 0 && <span className="font-mono text-[10px] text-slate-500">{fmtH(t.minutos)}</span>}
           {t.questoes > 0 && (
             <span className="font-mono text-[10px] text-slate-500">
               {t.acertos}/{t.questoes} · {Math.round((t.acertos / t.questoes) * 100)}%
@@ -526,6 +534,11 @@ function LinhaTopico({ t, hoje, ultimo, onAlternar, onRevisar }) {
         {ETAPAS.map((e) => {
           const feita = !!t.etapas[e.id];
           const animar = feita && ultimo === `${t.id}|${e.id}`;
+          // Teoria em andamento: a bolinha enche como um anel, pelas páginas lidas.
+          const fracao = !feita && e.id === "teoria" ? fracaoPaginas(t) : null;
+          const parcial = fracao > 0
+            ? { background: `conic-gradient(rgba(16,185,129,0.55) ${fracao * 360}deg, transparent 0)` }
+            : null;
           return (
             <button
               key={e.id}
@@ -540,7 +553,7 @@ function LinhaTopico({ t, hoje, ultimo, onAlternar, onRevisar }) {
                       : "border-emerald-400 bg-emerald-500 text-slate-950"
                   : "border-slate-700 text-slate-500 hover:border-slate-500 hover:text-slate-300"
               }`}
-              style={animar ? { animation: "chipPop 0.45s ease-out" } : undefined}
+              style={animar ? { animation: "chipPop 0.45s ease-out" } : parcial || undefined}
             >
               {e.curto}
             </button>

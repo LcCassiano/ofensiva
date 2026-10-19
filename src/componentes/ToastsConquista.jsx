@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Flame, Sparkles, Star, Target } from "lucide-react";
+import { BookOpen, CheckCircle2, Flame, Sparkles, Star, Target } from "lucide-react";
+import { fmtH } from "../logica/datas.js";
 
 // Recompensa pequena e rápida do edital: um cartão que sobe do rodapé e some
 // sozinho. Não bloqueia nada (pointer-events-none) — a ideia é o "plim" que dá
 // vontade de fechar o próximo, não uma interrupção. Conquistas grandes (matéria
 // e edital completos) vão para a Celebracao em tela cheia.
 
-const DURACAO = { etapa: 2400, topico: 3200, marco: 3400, revisao: 2800, estrelas: 3400 };
+const DURACAO = { etapa: 2400, topico: 3200, marco: 3400, revisao: 2800, estrelas: 3400, progresso: 2800 };
 
 function Toast({ ev, onFechar }) {
   const [saindo, setSaindo] = useState(false);
@@ -75,6 +76,39 @@ function Toast({ ev, onFechar }) {
           </p>
           <p className="truncate text-sm font-medium text-slate-100">{ev.titulo}</p>
           <p className="truncate text-xs text-slate-400">{ev.materia}</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Estudou sem concluir: mostra o quanto avançou, não um "concluído" falso.
+  if (ev.tipo === "progresso") {
+    const pct = ev.paginas?.total ? Math.round((ev.paginas.lida / ev.paginas.total) * 100) : null;
+    return (
+      <div className={`${base} border-slate-700 bg-slate-900/95`} style={entrada}>
+        <BookOpen className="w-6 h-6 shrink-0 text-amber-400" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm text-slate-100">
+            <span className="font-semibold text-amber-300">{ev.etapa} em andamento</span> · {ev.titulo}
+          </p>
+          {pct !== null ? (
+            <div className="mt-1.5 flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
+                <div
+                  className="h-full rounded-full bg-amber-400"
+                  style={{ width: `${pct}%`, animation: "barraEnche 0.8s ease-out" }}
+                />
+              </div>
+              <span className="font-mono text-[11px] text-slate-400">
+                p. {ev.paginas.lida}/{ev.paginas.total} · {pct}%
+              </span>
+            </div>
+          ) : (
+            <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+              {ev.paginas?.lida ? `p. ${ev.paginas.lida} · ` : ""}+{fmtH(ev.minutosSessao)} · {fmtH(ev.minutosTotal)} neste
+              tópico
+            </p>
+          )}
         </div>
       </div>
     );
