@@ -3,6 +3,9 @@ import { Play, Pause, Square, Timer } from "lucide-react";
 import { fmtH } from "../logica/datas.js";
 import { CHAVE_CRONO } from "../logica/constantes.js";
 import { lerEstado, gravarEstado } from "../armazenamento.js";
+import { SeletorTopico } from "./SeletorTopico.jsx";
+import { FormularioSessao } from "./FormularioSessao.jsx";
+import { normalizarEscolha } from "../logica/edital.js";
 
 const LIMITE_AVISO_MS = 4 * 60 * 60 * 1000;
 
@@ -18,10 +21,12 @@ const LIMITE_AVISO_MS = 4 * 60 * 60 * 1000;
 // persistidos em disco a cada 10s. Assim nenhum callback velho consegue zerar o
 // início por engano — a falha da versão anterior, em que a suspensão disparava
 // um `pausar` com inicioEm defasado e o tempo evaporava.
-export function Cronometro({ materias, onAdd, hoje }) {
+export function Cronometro({ materias, edital, onAdd, hoje, sugestao }) {
   const [rodando, setRodando] = useState(false);
   const [materia, setMateria] = useState(materias[0]);
+  const [topico, setTopico] = useState(null); // tópico do edital em estudo (formato de normalizarEscolha)
   const [recuperado, setRecuperado] = useState(false);
+  const [finalizando, setFinalizando] = useState(false); // formulário de fechamento aberto
   const [, redesenhar] = useState(0);
 
   // Fonte da verdade — refs, imunes a stale closure.
@@ -29,6 +34,7 @@ export function Cronometro({ materias, onAdd, hoje }) {
   const acumuladoRef = useRef(0); // ms de trechos já encerrados
   const rodandoRef = useRef(false); // espelho de `rodando` para uso em callbacks/timers
   const materiaRef = useRef(materia);
+  const topicoRef = useRef(topico);
   const pronto = useRef(false);
 
   useEffect(() => {
@@ -37,6 +43,9 @@ export function Cronometro({ materias, onAdd, hoje }) {
   useEffect(() => {
     materiaRef.current = materia;
   }, [materia]);
+  useEffect(() => {
+    topicoRef.current = topico;
+  }, [topico]);
 
   // Total decorrido agora, sempre a partir dos carimbos absolutos.
   const totalMs = useCallback(() => {
@@ -50,6 +59,7 @@ export function Cronometro({ materias, onAdd, hoje }) {
       // acumulado e o cronômetro volta pausado — tempo de app fechado não conta.
       acumuladoMs: totalMs(),
       materia: materiaRef.current,
+      topico: topicoRef.current,
     }).catch(() => {});
   }, [totalMs]);
 
@@ -61,6 +71,7 @@ export function Cronometro({ materias, onAdd, hoje }) {
         if (salvo && salvo.acumuladoMs > 30000) {
           acumuladoRef.current = salvo.acumuladoMs;
           if (salvo.materia && materias.includes(salvo.materia)) setMateria(salvo.materia);
+          if (salvo.topico) setTopico(normalizarEscolha(salvo.topico));
           setRecuperado(true);
           redesenhar((n) => n + 1);
         }
@@ -105,6 +116,15 @@ export function Cronometro({ materias, onAdd, hoje }) {
     };
   }, [persistir]);
 
+  // A missão do dia pode pedir para o cronômetro já ficar na matéria e no
+  // tópico certos. Com o cronômetro rodando, não mexe no que está em curso.
+  useEffect(() => {
+    if (!sugestao || rodandoRef.current) return;
+    if (sugestao.materia && materias.includes(sugestao.materia)) setMateria(sugestao.materia);
+    const { materiaId, topicoId, etapa } = sugestao.topico;
+    setTopico(normalizarEscolha({ materiaId, topicoId, etapa }));
+  }, [sugestao?.n]);
+
   const iniciar = () => {
     setRecuperado(false);
     inicioRef.current = Date.now();
@@ -123,18 +143,23 @@ export function Cronometro({ materias, onAdd, hoje }) {
     persistir();
   };
 
-  const encerrar = () => {
-    const ms = totalMs();
-    const min = Math.round(ms / 60000);
+  // Finalizar pausa e abre o formulário de fechamento logo abaixo, com os
+  // minutos já preenchidos. Cancelar volta ao cronômetro pausado, sem perder
+  // tempo; só salvar zera.
+  const finalizar = () => {
+    if (rodandoRef.current) pausar();
+    setFinalizando(true);
+  };
+
+  const zerar = () => {
     inicioRef.current = null;
     acumuladoRef.current = 0;
     rodandoRef.current = false;
     setRodando(false);
     setRecuperado(false);
+    setFinalizando(false);
+    setTopico(null);
     gravarEstado(CHAVE_CRONO, { acumuladoMs: 0, materia: materiaRef.current }).catch(() => {});
-    if (min >= 1) {
-      onAdd({ data: hoje, materia, minutos: min, questoes: 0, acertos: 0, obs: "cronômetro" });
-    }
     redesenhar((n) => n + 1);
   };
 
@@ -157,7 +182,7 @@ export function Cronometro({ materias, onAdd, hoje }) {
       )}
       {decorrido > LIMITE_AVISO_MS && (
         <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-          Mais de 4 horas em uma sessão só. Se esqueceu de registrar, ajuste os minutos no formulário manual.
+          Mais de 4 horas em uma sessão só. Se esqueceu de parar, ajuste os minutos ao finalizar.
         </p>
       )}
 
@@ -169,39 +194,73 @@ export function Cronometro({ materias, onAdd, hoje }) {
         >
           {hh}:{mm}:{ss}
         </p>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => (rodando ? pausar() : iniciar())}
-            className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${
-              rodando
-                ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
-                : "bg-amber-500 text-slate-950 hover:bg-amber-400"
-            }`}
-          >
-            {rodando ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-            {rodando ? "Pausar" : decorrido > 0 ? "Retomar" : "Iniciar"}
-          </button>
-          <button
-            onClick={encerrar}
-            disabled={decorrido < 60000}
-            className="flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40"
-          >
-            <Square className="w-4 h-4" /> Registrar
-          </button>
-        </div>
+        {!finalizando && (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => (rodando ? pausar() : iniciar())}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold ${
+                rodando
+                  ? "bg-slate-800 text-slate-200 hover:bg-slate-700"
+                  : "bg-amber-500 text-slate-950 hover:bg-amber-400"
+              }`}
+            >
+              {rodando ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+              {rodando ? "Pausar" : decorrido > 0 ? "Retomar" : "Iniciar"}
+            </button>
+            <button
+              onClick={finalizar}
+              disabled={decorrido < 60000}
+              title={decorrido < 60000 ? "Disponível a partir de 1 minuto" : "Pausar e registrar a sessão"}
+              className="flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40"
+            >
+              <Square className="w-4 h-4" /> Finalizar
+            </button>
+          </div>
+        )}
       </div>
 
-      <select
-        value={materia}
-        onChange={(e) => setMateria(e.target.value)}
-        className="mt-4 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
-      >
-        {materias.map((m) => (
-          <option key={m} value={m}>
-            {m}
-          </option>
-        ))}
-      </select>
+      {finalizando ? (
+        <FormularioSessao
+          embutido
+          comData={false}
+          titulo="Registrar esta sessão"
+          materias={materias}
+          edital={edital}
+          hoje={hoje}
+          inicial={{ materia, topico, minutos: Math.max(1, Math.round(decorrido / 60000)) }}
+          onSalvar={(s) => {
+            // Sem observação, a sessão leva a marca de origem "cronômetro".
+            onAdd({ ...s, obs: s.obs || "cronômetro" });
+            zerar();
+          }}
+          onCancelar={() => setFinalizando(false)}
+        />
+      ) : (
+        <>
+          <select
+            value={materia}
+            onChange={(e) => {
+              setMateria(e.target.value);
+              setTopico(null);
+            }}
+            className="mt-4 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
+          >
+            {materias.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+          <SeletorTopico
+            compacto
+            edital={edital}
+            materia={materia}
+            valor={topico}
+            onChange={setTopico}
+            onMateria={(m) => materias.includes(m) && setMateria(m)}
+          />
+        </>
+      )}
     </section>
   );
 }

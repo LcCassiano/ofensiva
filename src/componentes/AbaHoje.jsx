@@ -1,12 +1,28 @@
-import { Check, Trash2 } from "lucide-react";
+import { BookOpen, Check, ChevronRight, Trash2 } from "lucide-react";
 import { fmtH } from "../logica/datas.js";
 import { Barra, Mini } from "./ui.jsx";
 import { Cronometro } from "./Cronometro.jsx";
-import { FormularioSessao } from "./FormularioSessao.jsx";
+import { RegistroManual } from "./FormularioSessao.jsx";
+import { MissaoDoDia } from "./MissaoDoDia.jsx";
 
 // Aba principal do dia: cronômetro, progresso frente às metas, registro manual
 // e a lista das sessões de hoje.
-export function AbaHoje({ config, hojeDados, sessoes, hoje, onAdd, onRemover, cumprido, faltamParaProxima }) {
+export function AbaHoje({
+  config,
+  hojeDados,
+  sessoes,
+  hoje,
+  onAdd,
+  onRemover,
+  cumprido,
+  faltamParaProxima,
+  edital,
+  resumoEdital,
+  onVerEdital,
+  missao,
+  sugestaoCrono,
+  onEstudar,
+}) {
   const sessoesHoje = sessoes.filter((s) => s.data === hoje).slice().reverse();
   const pctTempo = Math.min(100, (hojeDados.minutos / config.metaMinutos) * 100);
   const pctIdeal = Math.min(100, (hojeDados.minutos / config.metaIdealMinutos) * 100);
@@ -17,7 +33,14 @@ export function AbaHoje({ config, hojeDados, sessoes, hoje, onAdd, onRemover, cu
 
   return (
     <>
-      <Cronometro materias={config.materias} onAdd={onAdd} hoje={hoje} />
+      <Cronometro materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} sugestao={sugestaoCrono} />
+
+      {/* Logo abaixo do cronômetro: quem estudou sem ele registra sem rolar a aba. */}
+      <RegistroManual materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} />
+
+      <MissaoDoDia missao={missao} edital={edital} hoje={hoje} onEstudar={onEstudar} />
+
+      <ResumoEdital resumo={resumoEdital} onVer={onVerEdital} />
 
       <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
         <div className="flex items-center justify-between">
@@ -60,8 +83,6 @@ export function AbaHoje({ config, hojeDados, sessoes, hoje, onAdd, onRemover, cu
         </div>
       </section>
 
-      <FormularioSessao materias={config.materias} onAdd={onAdd} hoje={hoje} />
-
       {sessoesHoje.length > 0 && (
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">
@@ -72,6 +93,7 @@ export function AbaHoje({ config, hojeDados, sessoes, hoje, onAdd, onRemover, cu
               <li key={s.id} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <p className="truncate text-sm text-slate-200">{s.materia}</p>
+                  {s.topico?.rotulo && <p className="truncate text-xs text-emerald-400/80">{s.topico.rotulo}</p>}
                   {s.obs && <p className="truncate text-xs text-slate-500">{s.obs}</p>}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
@@ -95,5 +117,55 @@ export function AbaHoje({ config, hojeDados, sessoes, hoje, onAdd, onRemover, cu
         </section>
       )}
     </>
+  );
+}
+
+// Atalho para o edital: a % geral e o próximo marco — o "falta pouco" à vista
+// toda vez que se abre o app.
+function ResumoEdital({ resumo, onVer }) {
+  if (!resumo.etapasTotal) {
+    return (
+      <button
+        onClick={onVer}
+        className="flex w-full items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 px-5 py-4 text-left hover:bg-amber-500/10"
+      >
+        <BookOpen className="w-5 h-5 shrink-0 text-amber-400" />
+        <span className="flex-1 text-sm text-slate-300">
+          Importe o edital e transforme cada tópico numa conquista.
+        </span>
+        <ChevronRight className="w-4 h-4 text-slate-500" />
+      </button>
+    );
+  }
+  return (
+    <button
+      onClick={onVer}
+      className="w-full rounded-2xl border border-slate-800 bg-slate-900 px-5 py-4 text-left hover:border-slate-700"
+    >
+      <div className="flex items-center gap-3">
+        <BookOpen className="w-4 h-4 shrink-0 text-amber-400" />
+        <span className="text-sm font-semibold uppercase tracking-wider text-slate-400">Edital</span>
+        <span className="ml-auto font-mono text-sm font-bold text-slate-100">{Math.floor(resumo.pct)}%</span>
+        <ChevronRight className="w-4 h-4 text-slate-500" />
+      </div>
+      <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-800">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-700"
+          style={{ width: `${resumo.pct}%` }}
+        />
+      </div>
+      {resumo.vencidas > 0 && (
+        <p className="mt-2 text-xs text-sky-300">
+          {resumo.vencidas} {resumo.vencidas === 1 ? "tópico esfriando" : "tópicos esfriando"} — hora de revisar
+        </p>
+      )}
+      {resumo.proximo && (
+        <p className="mt-2 text-xs text-slate-400">
+          Faltam <strong className="text-violet-300">{resumo.proximo.faltam}</strong>{" "}
+          {resumo.proximo.faltam === 1 ? "etapa" : "etapas"} para {resumo.proximo.marco}% de{" "}
+          {resumo.proximo.materia}
+        </p>
+      )}
+    </button>
   );
 }

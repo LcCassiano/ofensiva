@@ -14,7 +14,7 @@ export const MATERIAS_PADRAO = [
 ];
 
 export const ESTADO_INICIAL = {
-  versao: 1,
+  versao: 2,
   config: {
     metaMinutos: 90,
     metaIdealMinutos: 300,
@@ -28,9 +28,16 @@ export const ESTADO_INICIAL = {
     lembrete: true,
     horaLembrete: 20,
     celebracao: "confete", // efeito ao virar o dia válido: confete | brasa | selo | off
+    somConquista: true, // "plim" ao concluir etapas e tópicos do edital
   },
   sessoes: [],
   protecoes: { usadas: [] }, // array de datas (chave AAAA-MM-DD) protegidas
+  // Edital gamificado (v2). conquistas: { [materiaId]: data } das matérias já
+  // completadas uma vez — cada uma rende uma proteção bônus, só na primeira vez.
+  edital: { materias: [], conquistas: {} },
+  // Missão do dia: gerada uma vez por dia (data + itens) e o histórico dos
+  // dias em que foi cumprida.
+  missao: { data: null, itens: [], cumpridas: [] },
 };
 
 // Chaves usadas na camada de armazenamento.
