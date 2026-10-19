@@ -85,7 +85,13 @@ export function FormularioSessao({
         </Campo>
       </div>
 
-      <SeletorTopico edital={edital} materia={materia} valor={topico} onChange={setTopico} />
+      <SeletorTopico
+        edital={edital}
+        materia={materia}
+        valor={topico}
+        onChange={setTopico}
+        onMateria={(m) => materias.includes(m) && setMateria(m)}
+      />
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         <Campo rotulo="Minutos líquidos">

@@ -242,6 +242,11 @@ export default function App() {
     });
   const removerMateriaEdital = (id) =>
     setEstado((e) => ({ ...e, edital: { ...e.edital, materias: e.edital.materias.filter((m) => m.id !== id) } }));
+  const renomearMateriaEdital = (id, nome) =>
+    setEstado((e) => ({
+      ...e,
+      edital: { ...e.edital, materias: e.edital.materias.map((m) => (m.id === id ? { ...m, nome } : m)) },
+    }));
   const vincularMateriaEdital = (id, vinculo) =>
     setEstado((e) => ({
       ...e,
@@ -392,6 +397,7 @@ export default function App() {
               onMarcar={marcarEtapa}
               onRemoverMateria={removerMateriaEdital}
               onVincular={vincularMateriaEdital}
+              onRenomear={renomearMateriaEdital}
             />
           )}
           {aba === "graficos" && (

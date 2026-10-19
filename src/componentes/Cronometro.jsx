@@ -251,7 +251,14 @@ export function Cronometro({ materias, edital, onAdd, hoje, sugestao }) {
               </option>
             ))}
           </select>
-          <SeletorTopico compacto edital={edital} materia={materia} valor={topico} onChange={setTopico} />
+          <SeletorTopico
+            compacto
+            edital={edital}
+            materia={materia}
+            valor={topico}
+            onChange={setTopico}
+            onMateria={(m) => materias.includes(m) && setMateria(m)}
+          />
         </>
       )}
     </section>

@@ -33,15 +33,25 @@ export function rotuloTopico(edital, escolha) {
 // Revisão costuma ser feita de uma vez; teoria e questões, em várias sessões.
 const concluirPadrao = (etapa) => etapa === "revisao";
 
-// Escolha opcional de tópico do edital para uma sessão. Mostra só os tópicos
-// das matérias do edital vinculadas à matéria escolhida na sessão.
+// Escolha opcional de tópico do edital para uma sessão. Mostra todas as
+// matérias do edital — primeiro as ligadas à matéria da sessão — e, ao
+// escolher um tópico de outra, avisa `onMateria` para a sessão acompanhar.
 // valor: { materiaId, topicoId, etapas, concluir, paginaAte, paginasTotal }.
 // A pessoa marca TUDO o que fez (ex.: teoria e questões); cada etapa marcada
 // tem seu próprio "Concluí". Sem ele, a sessão só soma progresso no tópico.
 // `compacto` mostra só a escolha do tópico (usado no cronômetro).
-export function SeletorTopico({ edital, materia, valor: bruto, onChange, compacto = false }) {
-  const materias = (edital?.materias || []).filter((m) => m.vinculo === materia);
-  if (!materias.length) return null;
+export function SeletorTopico({ edital, materia, valor: bruto, onChange, onMateria, compacto = false }) {
+  const todas = edital?.materias || [];
+  // Sem edital, avisar em vez de sumir: é o que faz a pessoa achar o recurso.
+  if (!todas.length) {
+    return compacto ? null : (
+      <p className="mt-3 rounded-lg border border-dashed border-slate-700 px-3 py-2 text-xs text-slate-500">
+        Importe o edital na aba <strong className="text-slate-300">Edital</strong> para registrar o progresso de cada
+        tópico nesta sessão.
+      </p>
+    );
+  }
+  const materias = [...todas.filter((m) => m.vinculo === materia), ...todas.filter((m) => m.vinculo !== materia)];
   const valor = normalizarEscolha(bruto);
 
   const achar = (v) => {
@@ -56,7 +66,11 @@ export function SeletorTopico({ edital, materia, valor: bruto, onChange, compact
   const escolherTopico = (chave) => {
     if (!chave) return onChange(null);
     const [materiaId, topicoId] = chave.split("|");
-    const t = materias.find((m) => m.id === materiaId).topicos.find((x) => x.id === topicoId);
+    const m = materias.find((x) => x.id === materiaId);
+    const t = m.topicos.find((x) => x.id === topicoId);
+    // Tópico de uma matéria do edital ligada a outra matéria do cronômetro:
+    // a sessão passa a contar para ela.
+    if (onMateria && m.vinculo && m.vinculo !== materia) onMateria(m.vinculo);
     // Sugere a primeira etapa ainda pendente — o próximo passo natural.
     const etapa = ETAPAS.find((e) => !t.etapas[e.id])?.id || "revisao";
     onChange({ materiaId, topicoId, etapas: [etapa], concluir: concluirPadrao(etapa) ? [etapa] : [] });
@@ -108,7 +122,7 @@ export function SeletorTopico({ edital, materia, valor: bruto, onChange, compact
       {materias.length === 1
         ? opcoes(materias[0])
         : materias.map((m) => (
-            <optgroup key={m.id} label={m.nome}>
+            <optgroup key={m.id} label={m.vinculo === materia ? m.nome : `${m.nome} (conta como ${m.vinculo})`}>
               {opcoes(m)}
             </optgroup>
           ))}

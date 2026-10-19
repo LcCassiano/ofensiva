@@ -31,6 +31,7 @@ export function AbaEdital({
   onMarcar,
   onRemoverMateria,
   onVincular,
+  onRenomear,
 }) {
   const vazio = edital.materias.length === 0;
   const [importando, setImportando] = useState(false);
@@ -79,6 +80,7 @@ export function AbaEdital({
           onMarcar={onMarcar}
           onRemover={() => onRemoverMateria(m.id)}
           onVincular={(v) => onVincular(m.id, v)}
+          onRenomear={(nome) => onRenomear(m.id, nome)}
         />
       ))}
     </>
@@ -186,6 +188,8 @@ function Numero({ valor, rotulo }) {
 
 /* ---------- Importador: cola o texto, confere a prévia, confirma ---------- */
 const NOVA = "__nova__";
+// Nome que o parser inventa quando o texto não tem título de matéria.
+const nomeGenerico = (nome) => /^Matéria \d+$/.test(nome.trim());
 
 function Importador({ materiasApp, podeFechar, onFechar, onImportar }) {
   const [texto, setTexto] = useState("");
@@ -195,7 +199,8 @@ function Importador({ materiasApp, podeFechar, onFechar, onImportar }) {
   const analisar = () => {
     const lista = interpretarEdital(texto, nomePadrao).map((m) => ({
       ...m,
-      vinculo: sugerirVinculo(m.nome, materiasApp) || NOVA,
+      // Sem correspondência clara, a pessoa escolhe — nada de criar matéria às cegas.
+      vinculo: (!nomeGenerico(m.nome) && sugerirVinculo(m.nome, materiasApp)) || "",
     }));
     setPrevia(lista);
   };
@@ -203,7 +208,10 @@ function Importador({ materiasApp, podeFechar, onFechar, onImportar }) {
   const alterar = (i, campo, valor) =>
     setPrevia((p) => p.map((m, j) => (j === i ? { ...m, [campo]: valor } : m)));
 
+  const pendentes = previa ? previa.filter((m) => !m.vinculo).length : 0;
+
   const confirmar = () =>
+    !pendentes &&
     onImportar(
       previa.map((m) => ({
         nome: m.nome.trim() || "Matéria",
@@ -273,7 +281,9 @@ function Importador({ materiasApp, podeFechar, onFechar, onImportar }) {
                   <input
                     value={m.nome}
                     onChange={(e) => alterar(i, "nome", e.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-slate-100"
+                    className={`min-w-0 flex-1 rounded-lg border bg-slate-900 px-2.5 py-1.5 text-sm font-medium text-slate-100 ${
+                      nomeGenerico(m.nome) ? "border-amber-500/60" : "border-slate-700"
+                    }`}
                   />
                   <span className="shrink-0 font-mono text-xs text-slate-400">{m.topicos.length} tópicos</span>
                   <button
@@ -284,19 +294,29 @@ function Importador({ materiasApp, podeFechar, onFechar, onImportar }) {
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+                {nomeGenerico(m.nome) && (
+                  <p className="mt-1 text-[11px] text-amber-300">
+                    O texto não tinha o nome da matéria — dê um nome a ela.
+                  </p>
+                )}
                 <label className="mt-2 flex items-center gap-2 text-xs text-slate-500">
                   conta como
                   <select
                     value={m.vinculo}
                     onChange={(e) => alterar(i, "vinculo", e.target.value)}
-                    className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200"
+                    className={`min-w-0 flex-1 rounded-lg border bg-slate-900 px-2 py-1 text-xs text-slate-200 ${
+                      m.vinculo ? "border-slate-700" : "border-amber-500/60"
+                    }`}
                   >
+                    <option value="" disabled>
+                      Escolha a matéria do cronômetro…
+                    </option>
                     {materiasApp.map((x) => (
                       <option key={x} value={x}>
                         {x}
                       </option>
                     ))}
-                    <option value={NOVA}>+ nova matéria: {m.nome}</option>
+                    <option value={NOVA}>+ criar matéria no cronômetro: {m.nome}</option>
                   </select>
                 </label>
                 <ol className="mt-2 max-h-36 overflow-y-auto text-xs text-slate-400">
@@ -319,11 +339,17 @@ function Importador({ materiasApp, podeFechar, onFechar, onImportar }) {
             </button>
             <button
               onClick={confirmar}
-              className="flex-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400"
+              disabled={pendentes > 0}
+              className="flex-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-40"
             >
               Adicionar {previa.length} {previa.length === 1 ? "matéria" : "matérias"} ao edital
             </button>
           </div>
+          {pendentes > 0 && (
+            <p className="mt-2 text-xs text-amber-300">
+              Escolha em "conta como" a matéria do cronômetro de {pendentes === 1 ? "1 item" : `${pendentes} itens`}.
+            </p>
+          )}
         </>
       )}
     </Painel>
@@ -331,7 +357,7 @@ function Importador({ materiasApp, podeFechar, onFechar, onImportar }) {
 }
 
 /* ---------- Cartão de uma matéria ---------- */
-function CartaoMateria({ materia, conquistada, materiasApp, hoje, onMarcar, onRemover, onVincular }) {
+function CartaoMateria({ materia, conquistada, materiasApp, hoje, onMarcar, onRemover, onVincular, onRenomear }) {
   const [aberto, setAberto] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [ultimo, setUltimo] = useState(null); // etapa recém-marcada, para animar só ela
@@ -408,6 +434,13 @@ function CartaoMateria({ materia, conquistada, materiasApp, hoje, onMarcar, onRe
           </ul>
 
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3 text-xs text-slate-500">
+            nome
+            <input
+              value={materia.nome}
+              onChange={(e) => onRenomear(e.target.value)}
+              onBlur={(e) => !e.target.value.trim() && onRenomear("Matéria")}
+              className="w-44 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200"
+            />
             conta como
             <select
               value={materia.vinculo || ""}

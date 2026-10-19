@@ -62,7 +62,8 @@ const limparTitulo = (t) =>
   t
     .replace(/\s+/g, " ")
     .replace(/^[\s\-–—•*·]+/, "")
-    .replace(/[\s.;,:]+$/, "")
+    // Pontuação e traços soltos no fim ("…variados. -", comum em PDFs).
+    .replace(/[\s.;,:\-–—]+$/, "")
     .trim();
 
 // Quebra uma linha em pedaços de texto e cabeçalhos embutidos.
