@@ -35,6 +35,9 @@ export function AbaHoje({
     <>
       <Cronometro materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} sugestao={sugestaoCrono} />
 
+      {/* Logo abaixo do cronômetro: quem estudou sem ele registra sem rolar a aba. */}
+      <RegistroManual materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} />
+
       <MissaoDoDia missao={missao} edital={edital} hoje={hoje} onEstudar={onEstudar} />
 
       <ResumoEdital resumo={resumoEdital} onVer={onVerEdital} />
@@ -79,8 +82,6 @@ export function AbaHoje({
           <Mini rotulo="p/ próx. proteção" valor={`${faltamParaProxima}d`} />
         </div>
       </section>
-
-      <RegistroManual materias={config.materias} edital={edital} onAdd={onAdd} hoje={hoje} />
 
       {sessoesHoje.length > 0 && (
         <section className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
