@@ -175,6 +175,15 @@ export function AbaAjustes({ estado, setEstado, onAviso, onPreverCelebracao }) {
             Ver agora
           </button>
         )}
+        <label className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2.5">
+          <span className="text-sm text-slate-300">Som ao concluir etapas e tópicos do edital</span>
+          <input
+            type="checkbox"
+            checked={config.somConquista}
+            onChange={(e) => set("somConquista", e.target.checked)}
+            className="h-4 w-4 accent-amber-500"
+          />
+        </label>
       </Painel>
 
       <Painel titulo="Matérias">

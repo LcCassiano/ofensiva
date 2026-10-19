@@ -3,6 +3,7 @@ import { Play, Pause, Square, Timer } from "lucide-react";
 import { fmtH } from "../logica/datas.js";
 import { CHAVE_CRONO } from "../logica/constantes.js";
 import { lerEstado, gravarEstado } from "../armazenamento.js";
+import { SeletorTopico, rotuloTopico } from "./SeletorTopico.jsx";
 
 const LIMITE_AVISO_MS = 4 * 60 * 60 * 1000;
 
@@ -18,9 +19,10 @@ const LIMITE_AVISO_MS = 4 * 60 * 60 * 1000;
 // persistidos em disco a cada 10s. Assim nenhum callback velho consegue zerar o
 // início por engano — a falha da versão anterior, em que a suspensão disparava
 // um `pausar` com inicioEm defasado e o tempo evaporava.
-export function Cronometro({ materias, onAdd, hoje }) {
+export function Cronometro({ materias, edital, onAdd, hoje }) {
   const [rodando, setRodando] = useState(false);
   const [materia, setMateria] = useState(materias[0]);
+  const [topico, setTopico] = useState(null); // { materiaId, topicoId, etapa } do edital
   const [recuperado, setRecuperado] = useState(false);
   const [, redesenhar] = useState(0);
 
@@ -29,6 +31,7 @@ export function Cronometro({ materias, onAdd, hoje }) {
   const acumuladoRef = useRef(0); // ms de trechos já encerrados
   const rodandoRef = useRef(false); // espelho de `rodando` para uso em callbacks/timers
   const materiaRef = useRef(materia);
+  const topicoRef = useRef(topico);
   const pronto = useRef(false);
 
   useEffect(() => {
@@ -37,6 +40,9 @@ export function Cronometro({ materias, onAdd, hoje }) {
   useEffect(() => {
     materiaRef.current = materia;
   }, [materia]);
+  useEffect(() => {
+    topicoRef.current = topico;
+  }, [topico]);
 
   // Total decorrido agora, sempre a partir dos carimbos absolutos.
   const totalMs = useCallback(() => {
@@ -50,6 +56,7 @@ export function Cronometro({ materias, onAdd, hoje }) {
       // acumulado e o cronômetro volta pausado — tempo de app fechado não conta.
       acumuladoMs: totalMs(),
       materia: materiaRef.current,
+      topico: topicoRef.current,
     }).catch(() => {});
   }, [totalMs]);
 
@@ -61,6 +68,7 @@ export function Cronometro({ materias, onAdd, hoje }) {
         if (salvo && salvo.acumuladoMs > 30000) {
           acumuladoRef.current = salvo.acumuladoMs;
           if (salvo.materia && materias.includes(salvo.materia)) setMateria(salvo.materia);
+          if (salvo.topico) setTopico(salvo.topico);
           setRecuperado(true);
           redesenhar((n) => n + 1);
         }
@@ -133,8 +141,17 @@ export function Cronometro({ materias, onAdd, hoje }) {
     setRecuperado(false);
     gravarEstado(CHAVE_CRONO, { acumuladoMs: 0, materia: materiaRef.current }).catch(() => {});
     if (min >= 1) {
-      onAdd({ data: hoje, materia, minutos: min, questoes: 0, acertos: 0, obs: "cronômetro" });
+      onAdd({
+        data: hoje,
+        materia,
+        minutos: min,
+        questoes: 0,
+        acertos: 0,
+        obs: "cronômetro",
+        ...(topico && rotuloTopico(edital, topico) && { topico: { ...topico, rotulo: rotuloTopico(edital, topico) } }),
+      });
     }
+    setTopico(null);
     redesenhar((n) => n + 1);
   };
 
@@ -193,7 +210,10 @@ export function Cronometro({ materias, onAdd, hoje }) {
 
       <select
         value={materia}
-        onChange={(e) => setMateria(e.target.value)}
+        onChange={(e) => {
+          setMateria(e.target.value);
+          setTopico(null);
+        }}
         className="mt-4 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
       >
         {materias.map((m) => (
@@ -202,6 +222,7 @@ export function Cronometro({ materias, onAdd, hoje }) {
           </option>
         ))}
       </select>
+      <SeletorTopico edital={edital} materia={materia} valor={topico} onChange={setTopico} />
     </section>
   );
 }

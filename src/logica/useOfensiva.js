@@ -87,10 +87,13 @@ export function useOfensiva(estado, hoje) {
     [porDia, diaCumprido]
   );
 
-  const protecoesGanhas = Math.floor(totalDiasCumpridos / config.diasPorProtecao);
+  // Matérias do edital completadas rendem proteções bônus. Elas também ampliam
+  // o teto, para que o prêmio nunca se perca por o estoque já estar cheio.
+  const bonusEdital = Object.keys(estado.edital?.conquistas || {}).length;
+  const protecoesGanhas = Math.floor(totalDiasCumpridos / config.diasPorProtecao) + bonusEdital;
   const protecoesDisponiveis = Math.max(
     0,
-    Math.min(config.protecaoMax, protecoesGanhas - estado.protecoes.usadas.length)
+    Math.min(config.protecaoMax + bonusEdital, protecoesGanhas - estado.protecoes.usadas.length)
   );
   const faltamParaProxima =
     config.diasPorProtecao - (totalDiasCumpridos % config.diasPorProtecao);

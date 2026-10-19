@@ -1,13 +1,17 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Flame, X } from "lucide-react";
 import { toKey, hojeKey, diffDays, fmtH } from "./logica/datas.js";
 import { ESTADO_INICIAL, CHAVE } from "./logica/constantes.js";
 import { useOfensiva } from "./logica/useOfensiva.js";
 import { calcularRank } from "./logica/ranks.js";
+import { resumirEdital, aplicarEtapa, avaliarConquistas, montarMateria } from "./logica/edital.js";
+import { tocarConquista } from "./logica/som.js";
 import { lerEstado, gravarEstado } from "./armazenamento.js";
 import { Cabecalho, AlertaPerdido } from "./componentes/Cabecalho.jsx";
 import { Celebracao } from "./componentes/Celebracao.jsx";
 import { AbaHoje } from "./componentes/AbaHoje.jsx";
+import { AbaEdital } from "./componentes/AbaEdital.jsx";
+import { ToastsConquista } from "./componentes/ToastsConquista.jsx";
 import { AbaGraficos } from "./componentes/AbaGraficos.jsx";
 import { AbaConstancia } from "./componentes/AbaConstancia.jsx";
 import { AbaRank } from "./componentes/AbaRank.jsx";
@@ -15,6 +19,7 @@ import { AbaAjustes } from "./componentes/AbaAjustes.jsx";
 
 const ABAS = [
   ["hoje", "Hoje"],
+  ["edital", "Edital"],
   ["graficos", "Gráficos"],
   ["constancia", "Constância"],
   ["rank", "Rank"],
@@ -39,6 +44,9 @@ export default function App() {
             ...carregado,
             config: { ...ESTADO_INICIAL.config, ...(carregado.config || {}) },
             protecoes: { ...ESTADO_INICIAL.protecoes, ...(carregado.protecoes || {}) },
+            // v1 não tinha edital: entra vazio, sem mexer no resto.
+            edital: { ...ESTADO_INICIAL.edital, ...(carregado.edital || {}) },
+            versao: ESTADO_INICIAL.versao,
           });
         }
       } catch (e) {
@@ -71,6 +79,7 @@ export default function App() {
   const hojeDados = of.porDia[hoje] || { minutos: 0, questoes: 0, acertos: 0 };
   const diasProva = diffDays(hoje, config.dataProva);
   const rank = calcularRank(of.minutosTotais);
+  const resumoEdital = useMemo(() => resumirEdital(estado.edital), [estado.edital]);
 
   // Celebração: dispara UMA vez, no instante em que o dia de hoje vira válido
   // (diaCumprido passa de false para true). Guarda a última data já celebrada
@@ -131,12 +140,76 @@ export default function App() {
     return () => clearInterval(id);
   }, [carregando, config.lembrete, config.horaLembrete, config.metaMinutos, of.porDia, of.diaCumprido, of.ofensiva]);
 
+  // Conquistas do edital. As pequenas (etapa, tópico, marco) viram toasts que
+  // não interrompem; as grandes (matéria e edital completos) ganham tela cheia.
+  const [toasts, setToasts] = useState([]);
+  const [conquistaGrande, setConquistaGrande] = useState(null);
+  const fecharToast = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const emitir = (eventos) => {
+    if (!eventos.length) return;
+    const grande = eventos.find((ev) => ev.tipo === "edital") || eventos.find((ev) => ev.tipo === "materia");
+    if (grande) setConquistaGrande(grande);
+    else setToasts((t) => [...t, ...eventos.map((ev) => ({ ...ev, id: Date.now() + Math.random() }))]);
+    if (config.somConquista) {
+      const tipos = eventos.map((ev) => ev.tipo);
+      tocarConquista(grande ? 4 : tipos.includes("marco") ? 3 : tipos.includes("topico") ? 2 : 1);
+    }
+  };
+
+  // Marca (data) ou desmarca (data null) uma etapa de um tópico. As conquistas
+  // são avaliadas contra o edital atual; a primeira vez que uma matéria fecha
+  // fica registrada em `conquistas` e rende a proteção bônus.
+  const registrarEtapa = (alvo) => {
+    const antes = estado.edital;
+    const eventos = alvo.data ? avaliarConquistas(antes, aplicarEtapa(antes, alvo), alvo) : [];
+    const fechou = eventos.some((ev) => ev.tipo === "materia");
+    setEstado((e) => {
+      let edital = aplicarEtapa(e.edital, alvo);
+      if (fechou && !edital.conquistas[alvo.materiaId]) {
+        edital = { ...edital, conquistas: { ...edital.conquistas, [alvo.materiaId]: alvo.data } };
+      }
+      return { ...e, edital };
+    });
+    emitir(eventos.map((ev) => (ev.tipo === "materia" ? { ...ev, bonus: !antes.conquistas[alvo.materiaId] } : ev)));
+  };
+
+  const marcarEtapa = (materiaId, topicoId, etapa, marcar) =>
+    registrarEtapa({ materiaId, topicoId, etapa, data: marcar ? hoje : null });
+
+  const importarEdital = (lista) =>
+    setEstado((e) => {
+      const novas = lista.filter((m) => m.novaMateria && !e.config.materias.includes(m.vinculo)).map((m) => m.vinculo);
+      return {
+        ...e,
+        config: { ...e.config, materias: [...e.config.materias, ...new Set(novas)] },
+        edital: { ...e.edital, materias: [...e.edital.materias, ...lista.map(montarMateria)] },
+      };
+    });
+  const removerMateriaEdital = (id) =>
+    setEstado((e) => ({ ...e, edital: { ...e.edital, materias: e.edital.materias.filter((m) => m.id !== id) } }));
+  const vincularMateriaEdital = (id, vinculo) =>
+    setEstado((e) => ({
+      ...e,
+      edital: { ...e.edital, materias: e.edital.materias.map((m) => (m.id === id ? { ...m, vinculo } : m)) },
+    }));
+
   // Ações que alteram o estado.
-  const addSessao = (s) =>
+  // Uma sessão com tópico do edital também conclui a etapa escolhida — o mesmo
+  // registro alimenta tempo, ofensiva e edital de uma vez.
+  const addSessao = (s) => {
     setEstado((e) => ({
       ...e,
       sessoes: [...e.sessoes, { id: Date.now() + Math.random(), ...s }],
     }));
+    if (s.topico) {
+      registrarEtapa({
+        ...s.topico,
+        data: s.data,
+        questoes: s.questoes || 0,
+        acertos: s.acertos || 0,
+      });
+    }
+  };
   const removerSessao = (id) =>
     setEstado((e) => ({ ...e, sessoes: e.sessoes.filter((s) => s.id !== id) }));
 
@@ -177,6 +250,14 @@ export default function App() {
           aoTerminar={() => setPrevia(null)}
         />
       )}
+      {conquistaGrande && (
+        <Celebracao
+          estilo={conquistaGrande.tipo}
+          conquista={conquistaGrande}
+          aoTerminar={() => setConquistaGrande(null)}
+        />
+      )}
+      <ToastsConquista toasts={toasts} onFechar={fecharToast} />
       {rankSubiu && (
         <Celebracao
           estilo="rankUp"
@@ -238,6 +319,21 @@ export default function App() {
               onRemover={removerSessao}
               cumprido={of.diaCumprido(hoje)}
               faltamParaProxima={of.faltamParaProxima}
+              edital={estado.edital}
+              resumoEdital={resumoEdital}
+              onVerEdital={() => setAba("edital")}
+            />
+          )}
+          {aba === "edital" && (
+            <AbaEdital
+              edital={estado.edital}
+              resumo={resumoEdital}
+              materiasApp={config.materias}
+              diasProva={diasProva}
+              onImportar={importarEdital}
+              onMarcar={marcarEtapa}
+              onRemoverMateria={removerMateriaEdital}
+              onVincular={vincularMateriaEdital}
             />
           )}
           {aba === "graficos" && (

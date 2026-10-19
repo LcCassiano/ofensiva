@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Campo } from "./ui.jsx";
+import { SeletorTopico, rotuloTopico } from "./SeletorTopico.jsx";
 
 // Registro manual de sessão — para lançar estudo feito fora do cronômetro,
 // corrigir minutos ou anotar questões e acertos.
-export function FormularioSessao({ materias, onAdd, hoje }) {
+export function FormularioSessao({ materias, edital, onAdd, hoje }) {
   const [aberto, setAberto] = useState(false);
   const [data, setData] = useState(hoje);
   const [materia, setMateria] = useState(materias[0]);
@@ -12,17 +13,27 @@ export function FormularioSessao({ materias, onAdd, hoje }) {
   const [questoes, setQuestoes] = useState("");
   const [acertos, setAcertos] = useState("");
   const [obs, setObs] = useState("");
+  const [topico, setTopico] = useState(null);
 
   const salvar = () => {
     const min = parseInt(minutos, 10) || 0;
     const q = parseInt(questoes, 10) || 0;
     const a = parseInt(acertos, 10) || 0;
     if (min <= 0 && q <= 0) return;
-    onAdd({ data, materia, minutos: min, questoes: q, acertos: Math.min(a, q), obs: obs.trim() });
+    onAdd({
+      data,
+      materia,
+      minutos: min,
+      questoes: q,
+      acertos: Math.min(a, q),
+      obs: obs.trim(),
+      ...(topico && rotuloTopico(edital, topico) && { topico: { ...topico, rotulo: rotuloTopico(edital, topico) } }),
+    });
     setMinutos("");
     setQuestoes("");
     setAcertos("");
     setObs("");
+    setTopico(null);
     setAberto(false);
   };
 
@@ -57,7 +68,10 @@ export function FormularioSessao({ materias, onAdd, hoje }) {
         <Campo rotulo="Matéria">
           <select
             value={materia}
-            onChange={(e) => setMateria(e.target.value)}
+            onChange={(e) => {
+              setMateria(e.target.value);
+              setTopico(null);
+            }}
             className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200"
           >
             {materias.map((m) => (
@@ -98,6 +112,7 @@ export function FormularioSessao({ materias, onAdd, hoje }) {
           </div>
         </Campo>
       </div>
+      <SeletorTopico edital={edital} materia={materia} valor={topico} onChange={setTopico} />
       <input
         value={obs}
         onChange={(e) => setObs(e.target.value)}
